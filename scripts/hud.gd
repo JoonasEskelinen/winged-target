@@ -6,8 +6,8 @@ extends Control
 @onready var _hint_label: Label = $HintLabel
 @onready var _pause_label: Label = $PauseLabel
 
-var _ammo: int = 6
-var _magazine: int = 6
+var _ammo: int = 3
+var _magazine: int = 3
 var _reloading: bool = false
 var _paused: bool = false
 var _hit_flash: float = 0.0

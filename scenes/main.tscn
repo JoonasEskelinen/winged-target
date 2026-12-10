@@ -119,6 +119,10 @@ far = 400.0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, -0.34, -0.62)
 script = ExtResource("2_gun")
 
+[node name="FirePlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun"]
+
+[node name="ReloadPlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun"]
+
 [node name="AimPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun"]
 
 [node name="RecoilPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot"]
@@ -179,7 +183,7 @@ offset_right = -28.0
 offset_bottom = 70.0
 grow_horizontal = 0
 mouse_filter = 2
-text = "6 / 6"
+text = "● ● ●  3/3"
 horizontal_alignment = 2
 
 [node name="HintLabel" type="Label" parent="HUD/Root"]

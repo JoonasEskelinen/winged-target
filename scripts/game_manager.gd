@@ -11,7 +11,7 @@ signal pause_changed(is_paused: bool)
 
 ## Bitmask for 3D physics layer 2 (targets).
 const TARGET_LAYER: int = 2
-const MAGAZINE_SIZE: int = 6
+const MAGAZINE_SIZE: int = 3
 
 var score: int = 0
 var ammo: int = MAGAZINE_SIZE

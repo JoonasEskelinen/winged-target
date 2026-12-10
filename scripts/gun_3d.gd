@@ -5,10 +5,14 @@ extends Node3D
 @export var max_range: float = 200.0
 @export var fallback_plane_z: float = -25.0
 @export var fire_cooldown: float = 0.11
+@export var fire_sound: AudioStream
+@export var reload_sound: AudioStream
 
 @onready var aim_pivot: Node3D = $AimPivot
 @onready var recoil_pivot: Node3D = $AimPivot/RecoilPivot
 @onready var _muzzle_flash: Node3D = $AimPivot/RecoilPivot/MuzzleFlash
+@onready var _fire_player: AudioStreamPlayer = $FirePlayer
+@onready var _reload_player: AudioStreamPlayer = $ReloadPlayer
 @onready var _rest_position: Vector3 = position
 
 var _camera: Camera3D
@@ -21,6 +25,14 @@ var _flash_tween: Tween
 func _ready() -> void:
 	_camera = _find_camera()
 	_muzzle_flash.hide()
+	if fire_sound == null:
+		fire_sound = _load_stream("gunShot.mp3")
+	if reload_sound == null:
+		reload_sound = _load_stream("gunReload.wav")
+	if _fire_player:
+		_fire_player.stream = fire_sound
+	if _reload_player:
+		_reload_player.stream = reload_sound
 
 
 func _process(delta: float) -> void:
@@ -91,6 +103,7 @@ func _fire() -> void:
 	if not GameManager.try_fire():
 		return
 	_cooldown = fire_cooldown
+	_play_fire_sound()
 	_play_recoil()
 	_play_muzzle_flash()
 	_punch_camera()
@@ -105,6 +118,7 @@ func _fire() -> void:
 func _start_reload() -> void:
 	if not GameManager.start_reload():
 		return
+	_play_reload_sound()
 	_stop_recoil()
 	if _reload_tween != null and _reload_tween.is_valid():
 		_reload_tween.kill()
@@ -149,6 +163,35 @@ func _punch_camera() -> void:
 			return
 		node = node.get_parent()
 	GameManager.request_shake(0.62)
+
+
+func _play_fire_sound() -> void:
+	if _fire_player == null or fire_sound == null:
+		return
+	_fire_player.stream = fire_sound
+	_fire_player.pitch_scale = randf_range(0.93, 1.07)
+	_fire_player.play()
+
+
+func _play_reload_sound() -> void:
+	if _reload_player == null or reload_sound == null:
+		return
+	_reload_player.stream = reload_sound
+	_reload_player.pitch_scale = randf_range(0.97, 1.03)
+	_reload_player.play()
+
+
+func _load_stream(file_name: String) -> AudioStream:
+	var candidates: Array[String] = [
+		"res://assets/audio/%s" % file_name,
+		"res://assets/%s" % file_name,
+		"res://sounds/%s" % file_name,
+	]
+	for path in candidates:
+		if ResourceLoader.exists(path):
+			return load(path) as AudioStream
+	push_warning("Gun3D could not find %s in assets/audio, assets, or sounds." % file_name)
+	return null
 
 
 func _play_muzzle_flash() -> void:
