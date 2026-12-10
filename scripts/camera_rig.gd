@@ -17,6 +17,7 @@ var trauma: float = 0.0
 var _tilt: Vector2 = Vector2.ZERO
 var _kick_pitch: float = 0.0
 var _base_fov: float = 65.0
+var _impact: float = 0.0
 var _fov_tween: Tween
 var _noise := FastNoiseLite.new()
 
@@ -32,13 +33,24 @@ func _ready() -> void:
 
 func punch_shot() -> void:
 	add_trauma(0.62)
+	_kick_fov(1.5, 0.15)
+
+
+func punch_explosion() -> void:
+	trauma = 1.0
+	_kick_pitch = deg_to_rad(4.2)
+	_impact = 1.0
+	_kick_fov(5.0, 0.24)
+
+
+func _kick_fov(degrees: float, recover_seconds: float) -> void:
 	if _camera == null:
 		return
 	if _fov_tween != null and _fov_tween.is_valid():
 		_fov_tween.kill()
-	_camera.fov = _base_fov + 1.5
+	_camera.fov = _base_fov + degrees
 	_fov_tween = create_tween()
-	_fov_tween.tween_property(_camera, "fov", _base_fov, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_fov_tween.tween_property(_camera, "fov", _base_fov, recover_seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func add_trauma(amount: float) -> void:
@@ -69,8 +81,9 @@ func _update_parallax(delta: float) -> void:
 func _update_shake(delta: float) -> void:
 	trauma = maxf(trauma - trauma_decay * delta, 0.0)
 	_kick_pitch = move_toward(_kick_pitch, 0.0, deg_to_rad(30.0) * delta)
+	_impact = move_toward(_impact, 0.0, 2.8 * delta)
 	var intensity := trauma * trauma
-	if intensity <= 0.0001 and absf(_kick_pitch) <= 0.0001:
+	if intensity <= 0.0001 and absf(_kick_pitch) <= 0.0001 and _impact <= 0.001:
 		_shake_pivot.position = Vector3.ZERO
 		_shake_pivot.rotation = Vector3.ZERO
 		return
@@ -78,6 +91,7 @@ func _update_shake(delta: float) -> void:
 	var nx := _noise.get_noise_2d(time, 2.0)
 	var ny := _noise.get_noise_2d(8.0, time * 1.15)
 	var nz := _noise.get_noise_2d(time * 0.85, 16.0)
-	var rot_amp := deg_to_rad(max_shake_degrees) * intensity
-	_shake_pivot.position = Vector3(nx, ny, 0.0) * max_shake_offset * intensity
+	var punch := 1.0 + _impact * 1.4
+	var rot_amp := deg_to_rad(max_shake_degrees) * intensity * punch
+	_shake_pivot.position = Vector3(nx, ny, 0.0) * max_shake_offset * intensity * punch
 	_shake_pivot.rotation = Vector3(ny * rot_amp + _kick_pitch, nx * rot_amp, nz * rot_amp)

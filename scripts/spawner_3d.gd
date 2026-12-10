@@ -4,12 +4,20 @@ extends Node3D
 @export var lanes: Array[float] = [-12.0, -20.0, -28.0]
 @export var duck_scene: PackedScene
 @export var drone_scene: PackedScene
-@export_range(0.0, 1.0, 0.01) var drone_chance: float = 0.18
+@export_range(0.0, 1.0, 0.01) var drone_chance: float = 0.5
 @export var max_alive: int = 7
 @export var min_interval: float = 0.8
 @export var max_interval: float = 1.45
 
-var _wait: float = 0.45
+const _OPEN_LANE_ALTITUDE := Vector2(2.0, 7.5)
+const _BACK_LANE_ALTITUDE := Vector2(5.5, 9.5)
+const _DRONE_OPEN_ALTITUDE := Vector2(4.0, 7.5)
+const _DRONE_BACK_ALTITUDE := Vector2(6.2, 9.5)
+const _FOREST_LINE_Z := -24.0
+
+var _wait: float = 0.35
+var _quiet_spawns: int = 2
+var _drone_lane_index: int = 0
 
 
 func _ready() -> void:
@@ -25,10 +33,16 @@ func _process(delta: float) -> void:
 	_wait = randf_range(min_interval, max_interval)
 	if get_child_count() >= max_alive or lanes.is_empty() or duck_scene == null:
 		return
-	var lane: float = lanes[randi() % lanes.size()]
-	var spawn_drone := drone_scene != null and not _drone_alive() and randf() < drone_chance
-	var scene := drone_scene if spawn_drone else duck_scene
-	_spawn(scene, lane)
+	var spawn_drone := false
+	if drone_scene != null and not _drone_alive():
+		_quiet_spawns += 1
+		spawn_drone = randf() < drone_chance or _quiet_spawns >= 2
+	if spawn_drone:
+		_quiet_spawns = 0
+		_spawn(drone_scene, _next_drone_lane(), true)
+	else:
+		var lane: float = lanes[randi() % lanes.size()]
+		_spawn(duck_scene, lane, false)
 
 
 func _drone_alive() -> bool:
@@ -38,10 +52,17 @@ func _drone_alive() -> bool:
 	return false
 
 
-func _spawn(scene: PackedScene, lane: float) -> void:
+func _next_drone_lane() -> float:
+	var lane: float = lanes[_drone_lane_index % lanes.size()]
+	_drone_lane_index += 1
+	return lane
+
+
+func _spawn(scene: PackedScene, lane: float, high_flight: bool = false) -> void:
 	var from_left := randf() < 0.5
 	var edge := _edge(lane)
-	var start := Vector3(-edge if from_left else edge, _altitude(lane), lane)
+	var altitude := _drone_altitude(lane) if high_flight else _altitude(lane)
+	var start := Vector3(-edge if from_left else edge, altitude, lane)
 	var travel := 1.0 if from_left else -1.0
 	var node := scene.instantiate()
 	var target := node as Target3D
@@ -61,12 +82,11 @@ func _edge(lane_z: float) -> float:
 
 
 func _altitude(lane_z: float) -> float:
-	var cam := get_viewport().get_camera_3d()
-	var cam_y := 1.75
-	var cam_z := 6.0
-	if cam:
-		cam_y = cam.global_position.y
-		cam_z = cam.global_position.z
-	var distance := maxf(absf(lane_z - cam_z), 0.25)
-	var angle := deg_to_rad(randf_range(4.0, 16.0))
-	return cam_y + tan(angle) * distance
+	# Front and middle lanes stay in front of the woods. The back lane clears the treetops.
+	var band := _BACK_LANE_ALTITUDE if lane_z <= _FOREST_LINE_Z else _OPEN_LANE_ALTITUDE
+	return randf_range(band.x, band.y)
+
+
+func _drone_altitude(lane_z: float) -> float:
+	var band := _DRONE_BACK_ALTITUDE if lane_z <= _FOREST_LINE_Z else _DRONE_OPEN_ALTITUDE
+	return randf_range(band.x, band.y)

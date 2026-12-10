@@ -1,73 +1,163 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/explosion_vfx.gd" id="1_explosion"]
 
 [sub_resource type="Gradient" id="Gradient_fire"]
-offsets = PackedFloat32Array(0, 0.35, 1)
-colors = PackedColorArray(1, 0.96, 0.72, 1, 1, 0.42, 0.08, 1, 0.12, 0.02, 0, 0)
+offsets = PackedFloat32Array(0, 0.28, 1)
+colors = PackedColorArray(1, 0.96, 0.62, 1, 1, 0.38, 0.05, 1, 0.4, 0.05, 0, 0)
 
 [sub_resource type="GradientTexture1D" id="GradientTexture1D_fire"]
 gradient = SubResource("Gradient_fire")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spark"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fire"]
 transparency = 1
 blend_mode = 1
 shading_mode = 0
 vertex_color_use_as_albedo = true
 billboard_mode = 1
-albedo_color = Color(1, 0.72, 0.28, 1)
+albedo_color = Color(1, 0.78, 0.28, 1)
 emission_enabled = true
-emission = Color(1, 0.5, 0.12, 1)
-emission_energy_multiplier = 4.0
+emission = Color(1, 0.48, 0.08, 1)
+emission_energy_multiplier = 12.0
 
-[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_burst"]
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fire"]
 emission_shape = 1
-emission_sphere_radius = 0.2
+emission_sphere_radius = 0.18
 direction = Vector3(0, 1, 0)
 spread = 180.0
-initial_velocity_min = 3.5
-initial_velocity_max = 8.5
-gravity = Vector3(0, -1.2, 0)
-damping_min = 2.0
+initial_velocity_min = 4.5
+initial_velocity_max = 9.5
+gravity = Vector3(0, 0.8, 0)
+damping_min = 2.2
 damping_max = 4.0
-scale_min = 0.25
-scale_max = 0.7
+scale_min = 0.35
+scale_max = 0.9
 color_ramp = SubResource("GradientTexture1D_fire")
 
-[sub_resource type="QuadMesh" id="QuadMesh_spark"]
-size = Vector2(0.45, 0.45)
-material = SubResource("StandardMaterial3D_spark")
+[sub_resource type="QuadMesh" id="QuadMesh_fire"]
+size = Vector2(0.55, 0.55)
+material = SubResource("StandardMaterial3D_fire")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_core"]
+[sub_resource type="Gradient" id="Gradient_smoke"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(0.34, 0.34, 0.36, 0.7, 0.2, 0.2, 0.22, 0.45, 0.08, 0.08, 0.09, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_smoke"]
+gradient = SubResource("Gradient_smoke")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_smoke"]
+transparency = 1
 shading_mode = 0
-albedo_color = Color(1, 0.86, 0.5, 1)
+vertex_color_use_as_albedo = true
+billboard_mode = 1
+albedo_color = Color(0.24, 0.24, 0.26, 1)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_smoke"]
+emission_shape = 1
+emission_sphere_radius = 0.25
+direction = Vector3(0, 1, 0)
+spread = 48.0
+initial_velocity_min = 0.7
+initial_velocity_max = 2.1
+gravity = Vector3(0, 0.45, 0)
+damping_min = 0.4
+damping_max = 1.1
+scale_min = 0.9
+scale_max = 1.7
+color_ramp = SubResource("GradientTexture1D_smoke")
+
+[sub_resource type="QuadMesh" id="QuadMesh_smoke"]
+size = Vector2(0.85, 0.85)
+material = SubResource("StandardMaterial3D_smoke")
+
+[sub_resource type="Gradient" id="Gradient_debris"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 0.78, 0.28, 1, 0.28, 0.18, 0.12, 1, 0.12, 0.08, 0.06, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_debris"]
+gradient = SubResource("Gradient_debris")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_debris"]
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.18, 0.13, 0.1, 1)
 emission_enabled = true
-emission = Color(1, 0.42, 0.06, 1)
-emission_energy_multiplier = 8.0
+emission = Color(1, 0.42, 0.08, 1)
+emission_energy_multiplier = 3.5
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_debris"]
+emission_shape = 1
+emission_sphere_radius = 0.12
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 6.0
+initial_velocity_max = 12.0
+gravity = Vector3(0, -16, 0)
+angular_velocity_min = -10.0
+angular_velocity_max = 10.0
+scale_min = 0.35
+scale_max = 0.9
+color_ramp = SubResource("GradientTexture1D_debris")
+
+[sub_resource type="BoxMesh" id="BoxMesh_debris"]
+size = Vector3(0.12, 0.05, 0.08)
+material = SubResource("StandardMaterial3D_debris")
+
+[sub_resource type="SphereMesh" id="SphereMesh_shock"]
+radius = 0.5
+height = 1.0
+radial_segments = 24
+rings = 12
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_shock"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(1, 0.72, 0.35, 0.45)
+emission_enabled = true
+emission = Color(1, 0.5, 0.12, 1)
+emission_energy_multiplier = 6.0
 
 [node name="Explosion" type="Node3D"]
 script = ExtResource("1_explosion")
 
-[node name="Core" type="CSGSphere3D" parent="."]
-transform = Transform3D(0.4, 0, 0, 0, 0.4, 0, 0, 0, 0.4, 0, 0, 0)
-radius = 0.45
-radial_segments = 16
-rings = 8
-material = SubResource("StandardMaterial3D_core")
-use_collision = false
+[node name="Fireball" type="GPUParticles3D" parent="."]
+amount = 40
+lifetime = 0.45
+one_shot = true
+explosiveness = 0.98
+visibility_aabb = AABB(-5, -5, -5, 10, 10, 10)
+process_material = SubResource("ParticleProcessMaterial_fire")
+draw_pass_1 = SubResource("QuadMesh_fire")
+
+[node name="Smoke" type="GPUParticles3D" parent="."]
+amount = 24
+lifetime = 1.0
+one_shot = true
+explosiveness = 0.28
+visibility_aabb = AABB(-6, -2, -6, 12, 10, 12)
+process_material = SubResource("ParticleProcessMaterial_smoke")
+draw_pass_1 = SubResource("QuadMesh_smoke")
+
+[node name="Debris" type="GPUParticles3D" parent="."]
+amount = 30
+lifetime = 0.9
+one_shot = true
+explosiveness = 0.94
+visibility_aabb = AABB(-8, -8, -8, 16, 16, 16)
+process_material = SubResource("ParticleProcessMaterial_debris")
+draw_pass_1 = SubResource("BoxMesh_debris")
+
+[node name="Shockwave" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.15, 0, 0, 0, 0.15, 0, 0, 0, 0.15, 0, 0, 0)
+mesh = SubResource("SphereMesh_shock")
+material_override = SubResource("StandardMaterial3D_shock")
+cast_shadow = 0
 
 [node name="Flash" type="OmniLight3D" parent="."]
-light_color = Color(1, 0.58, 0.22, 1)
-light_energy = 14.0
-omni_range = 11.0
-omni_attenuation = 0.55
+light_color = Color(1, 0.55, 0.18, 1)
+light_energy = 18.0
+omni_range = 14.0
+omni_attenuation = 0.45
 shadow_enabled = false
-
-[node name="Burst" type="GPUParticles3D" parent="."]
-amount = 42
-lifetime = 0.55
-one_shot = true
-explosiveness = 0.96
-visibility_aabb = AABB(-6, -6, -6, 12, 12, 12)
-process_material = SubResource("ParticleProcessMaterial_burst")
-draw_pass_1 = SubResource("QuadMesh_spark")

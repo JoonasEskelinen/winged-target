@@ -1,17 +1,19 @@
 class_name Drone3D
 extends Target3D
-## Slow erratic flier. A hit explodes, shakes the camera, and chains into nearby ducks.
+## Erratic mid-air drone. A hit explodes, punches the camera, and chains nearby ducks.
 
 const EXPLOSION_SCENE := preload("res://scenes/explosion_vfx.tscn")
+const _PALETTE: Texture2D = preload("res://assets/drone_ColorPalette.png")
 const DRONE_SCORE: int = 500
 
 @export var explosion_radius: float = 9.5
 
-@onready var _rotor_a: Node3D = $Visual/RotorA
-@onready var _rotor_b: Node3D = $Visual/RotorB
+@onready var _visual: Node3D = $Visual
 @onready var _glow: OmniLight3D = $Visual/Glow
+@onready var _beacon: MeshInstance3D = $Visual/Beacon
 
 var _rotor_pivots: Array[Node3D] = []
+var _beacon_material: StandardMaterial3D
 
 var _speed: float = 5.0
 var _base_y: float = 2.0
@@ -25,8 +27,11 @@ var _mode_time: float = 0.8
 func _ready() -> void:
 	super._ready()
 	add_to_group("drones")
+	_apply_palette()
 	_mount_model_rotors()
-	_enable_body_glow()
+	if _beacon and _beacon.material_override is StandardMaterial3D:
+		_beacon_material = (_beacon.material_override as StandardMaterial3D).duplicate()
+		_beacon.material_override = _beacon_material
 
 
 func setup(start: Vector3, travel_direction: float, lane: float) -> void:
@@ -45,7 +50,7 @@ func take_hit(_from_blast: bool = false) -> bool:
 		return false
 	disable_hit_detection()
 	GameManager.add_score(DRONE_SCORE)
-	GameManager.request_shake(0.9)
+	_punch_explosion()
 	_explode()
 	queue_free()
 	return true
@@ -64,22 +69,65 @@ func _physics_process(delta: float) -> void:
 		_vx = move_toward(_vx, -_travel_dir * _speed * 0.45, 14.0 * delta)
 	else:
 		_vx = move_toward(_vx, _travel_dir * _speed, 10.0 * delta)
+	var bob := sin(_bob_t * 1.8) * 0.3 + sin(_bob_t * 3.3) * 0.06
 	global_position.x += _vx * delta
-	global_position.y = _base_y + sin(_bob_t * 2.2) * 0.22
+	global_position.y = _base_y + bob
 	global_position.z = lane_z
-	if _rotor_a:
-		_rotor_a.rotate_y(delta * 26.0)
-	if _rotor_b:
-		_rotor_b.rotate_y(-delta * 32.0)
+	_bank(delta)
+	_spin_rotors(delta)
+	_pulse_beacon()
+	var exit_velocity := _vx if absf(_vx) > 0.2 else _travel_dir
+	if past_exit(exit_velocity):
+		queue_free()
+
+
+func _bank(delta: float) -> void:
+	var lean := clampf(-_vx / maxf(_speed, 0.01), -1.0, 1.0)
+	var target_roll := deg_to_rad(18.0) * lean
+	var target_pitch := sin(_bob_t * 1.7) * deg_to_rad(5.5)
+	var blend := 1.0 - exp(-7.0 * delta)
+	_visual.rotation.z = lerp_angle(_visual.rotation.z, target_roll, blend)
+	_visual.rotation.x = lerp_angle(_visual.rotation.x, target_pitch, blend)
+
+
+func _spin_rotors(delta: float) -> void:
 	var spin_sign := 1.0
 	for pivot in _rotor_pivots:
 		pivot.rotate_y(delta * 28.0 * spin_sign)
 		spin_sign = -spin_sign
+
+
+func _pulse_beacon() -> void:
+	var wave := sin(_bob_t * 6.8) * 0.5 + 0.5
+	var pulse := clampf(wave, 0.0, 1.0)
+	pulse *= pulse
 	if _glow:
-		_glow.light_energy = 2.3 + sin(_bob_t * 5.0) * 0.55
-	var exit_velocity := _vx if absf(_vx) > 0.2 else _travel_dir
-	if past_exit(exit_velocity):
-		queue_free()
+		_glow.light_energy = lerpf(0.3, 7.5, pulse)
+	if _beacon:
+		_beacon.scale = Vector3.ONE * lerpf(0.8, 1.28, pulse)
+	if _beacon_material:
+		_beacon_material.emission_energy_multiplier = lerpf(1.4, 12.0, pulse)
+
+
+func _apply_palette() -> void:
+	var model := get_node_or_null("Visual/Model")
+	if model:
+		_paint_meshes(model)
+
+
+func _paint_meshes(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		var source_mesh := mesh_instance.mesh
+		if source_mesh:
+			for surface in source_mesh.get_surface_count():
+				var source := mesh_instance.get_active_material(surface)
+				var material := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
+				material.albedo_texture = _PALETTE
+				material.albedo_color = Color.WHITE
+				mesh_instance.set_surface_override_material(surface, material)
+	for child in node.get_children():
+		_paint_meshes(child)
 
 
 func _mount_model_rotors() -> void:
@@ -97,19 +145,6 @@ func _mount_model_rotors() -> void:
 		model.add_child(pivot)
 		mesh.reparent(pivot)
 		_rotor_pivots.append(pivot)
-
-
-func _enable_body_glow() -> void:
-	var body := get_node_or_null("Visual/Model/Body") as MeshInstance3D
-	if body == null:
-		return
-	var source := body.get_active_material(0)
-	if source is StandardMaterial3D:
-		var mat := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
-		mat.emission_enabled = true
-		mat.emission = Color(0.25, 0.95, 1.0)
-		mat.emission_energy_multiplier = 1.8
-		body.set_surface_override_material(0, mat)
 
 
 func _pick_mode() -> void:
@@ -144,9 +179,16 @@ func _blast_ducks() -> void:
 	var excluded: Array[RID] = []
 	excluded.append(get_rid())
 	params.exclude = excluded
-	var space := get_world_3d().direct_space_state
-	var hits: Array = space.intersect_shape(params, 24)
+	var hits: Array = get_world_3d().direct_space_state.intersect_shape(params, 24)
 	for hit_result in hits:
 		var duck := (hit_result as Dictionary).get("collider") as Duck3D
 		if duck:
 			duck.take_hit(true)
+
+
+func _punch_explosion() -> void:
+	var rig := get_tree().root.find_child("CameraRig", true, false)
+	if rig and rig.has_method("punch_explosion"):
+		rig.punch_explosion()
+	else:
+		GameManager.request_shake(1.0)
