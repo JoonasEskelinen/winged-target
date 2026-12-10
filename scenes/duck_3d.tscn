@@ -1,0 +1,77 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/duck_3d.gd" id="1_duck"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_hit"]
+radius = 0.75
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.98, 0.82, 0.16, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_head"]
+albedo_color = Color(0.99, 0.9, 0.42, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_beak"]
+albedo_color = Color(0.95, 0.42, 0.1, 1)
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wing"]
+albedo_color = Color(0.9, 0.68, 0.12, 1)
+roughness = 0.62
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eye"]
+albedo_color = Color(0.08, 0.07, 0.06, 1)
+roughness = 0.35
+
+[node name="Duck" type="Area3D"]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+monitorable = true
+script = ExtResource("1_duck")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_hit")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Body" type="CSGSphere3D" parent="Visual"]
+radius = 0.38
+radial_segments = 20
+rings = 10
+material = SubResource("StandardMaterial3D_body")
+use_collision = false
+
+[node name="Head" type="CSGSphere3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.18, 0)
+radius = 0.2
+radial_segments = 16
+rings = 8
+material = SubResource("StandardMaterial3D_head")
+use_collision = false
+
+[node name="Beak" type="CSGBox3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.58, 0.14, 0)
+size = Vector3(0.22, 0.07, 0.08)
+material = SubResource("StandardMaterial3D_beak")
+use_collision = false
+
+[node name="Tail" type="CSGBox3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.12, 0)
+size = Vector3(0.22, 0.18, 0.06)
+material = SubResource("StandardMaterial3D_body")
+use_collision = false
+
+[node name="Wing" type="CSGBox3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.16, 0)
+size = Vector3(0.46, 0.06, 0.2)
+material = SubResource("StandardMaterial3D_wing")
+use_collision = false
+
+[node name="Eye" type="CSGSphere3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46, 0.26, 0.1)
+radius = 0.045
+material = SubResource("StandardMaterial3D_eye")
+use_collision = false
