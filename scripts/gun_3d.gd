@@ -1,9 +1,20 @@
 extends Node3D
-## Viewmodel gun. Aims down the camera ray through the mouse, fires on layer 2, recoils, reloads.
+## Shouldered shotgun. The camera looks down the barrel; the front bead sits on that ray.
+## Fires on layer 2, recoils, and reloads. Right mouse aims. R reloads.
 
-@export var aim_sharpness: float = 20.0
+@export_group("Aim")
+## Camera-local hip pose. Positive Z tucks the buttstock behind the camera.
+@export var hip_offset: Vector3 = Vector3(0.13, -0.08, -0.14)
+## Camera-local aim pose. Y cancels FrontSightBead's height so the bead sits on the center ray.
+@export var ads_offset: Vector3 = Vector3(0.0, -0.035, -0.18)
+@export var ads_speed: float = 12.0
+## Radians of lag per pixel of mouse movement. The shotgun trails a fast look, then settles.
+@export var weapon_sway: float = 0.0008
+@export var sway_recovery: float = 9.0
+@export_range(0.0, 1.0, 0.01) var ads_sway_scale: float = 0.22
+
+@export_group("Fire")
 @export var max_range: float = 200.0
-@export var fallback_plane_z: float = -25.0
 @export var fire_cooldown: float = 0.11
 @export var fire_sound: AudioStream
 @export var reload_sound: AudioStream
@@ -11,20 +22,38 @@ extends Node3D
 @onready var aim_pivot: Node3D = $AimPivot
 @onready var recoil_pivot: Node3D = $AimPivot/RecoilPivot
 @onready var _muzzle_flash: Node3D = $AimPivot/RecoilPivot/MuzzleFlash
+@onready var _hand_pivot: Node3D = $AimPivot/RecoilPivot/SupportArm/HandPivot
+@onready var _sleeve: MeshInstance3D = $AimPivot/RecoilPivot/SupportArm/Sleeve
 @onready var _fire_player: AudioStreamPlayer = $FirePlayer
 @onready var _reload_player: AudioStreamPlayer = $ReloadPlayer
-@onready var _rest_position: Vector3 = position
+
+const _SWAY_LIMIT := 0.05
+const _SHOULDER := Vector3(-0.26, -0.34, 0.22)
+const _WRIST_LOCAL := Vector3(-0.028, -0.004, 0.016)
+const _PUMP_SLIDE := 0.12
+const _SLEEVE_FOLLOW := 9.0
 
 var _camera: Camera3D
 var _cooldown: float = 0.0
+var _ads: float = 0.0
+var _sway_yaw: float = 0.0
+var _sway_pitch: float = 0.0
+var _hand_rest: Vector3 = Vector3.ZERO
+var _sleeve_wrist: Vector3 = Vector3.ZERO
 var _recoil_tween: Tween
 var _reload_tween: Tween
+var _pump_tween: Tween
 var _flash_tween: Tween
 
 
 func _ready() -> void:
 	_camera = _find_camera()
 	_muzzle_flash.hide()
+	position = hip_offset
+	if _hand_pivot:
+		_hand_rest = _hand_pivot.position
+	_sleeve_wrist = _wrist_point()
+	_place_sleeve(_sleeve_wrist)
 	if fire_sound == null:
 		fire_sound = _load_stream("gunShot.mp3")
 	if reload_sound == null:
@@ -37,19 +66,22 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
-	_aim(delta)
+	_update_aim(delta)
+	_update_sway(delta)
+	_update_sleeve(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var motion := event as InputEventMouseMotion
+		# Yaw lags behind a turn. Pitch lags behind a look up or down.
+		_sway_yaw = clampf(_sway_yaw + motion.relative.x * weapon_sway, -_SWAY_LIMIT, _SWAY_LIMIT)
+		_sway_pitch = clampf(_sway_pitch + motion.relative.y * weapon_sway, -_SWAY_LIMIT, _SWAY_LIMIT)
+		return
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
-		if not mouse_event.pressed:
-			return
-		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
 			_fire()
-			get_viewport().set_input_as_handled()
-		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT:
-			_start_reload()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
 		var key_event := event as InputEventKey
@@ -67,34 +99,30 @@ func _find_camera() -> Camera3D:
 	return get_viewport().get_camera_3d()
 
 
-func _aim(delta: float) -> void:
-	if _camera == null or aim_pivot == null:
-		return
-	var point := _aim_point()
-	var current := aim_pivot.global_transform
-	var to_point := point - current.origin
-	if to_point.length_squared() < 0.0001:
-		return
-	var up := _camera.global_transform.basis.y.normalized()
-	if absf(to_point.normalized().dot(up)) > 0.98:
-		up = _camera.global_transform.basis.x.normalized()
-	var desired := current.looking_at(point, up)
-	var weight := 1.0 - exp(-aim_sharpness * delta)
-	var blended := current.basis.slerp(desired.basis, weight).orthonormalized()
-	aim_pivot.global_transform = Transform3D(blended, current.origin)
+func _is_aiming() -> bool:
+	if GameManager.paused or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
 
-func _aim_point() -> Vector3:
-	var hit := _cast()
-	if not hit.is_empty():
-		return hit["position"] as Vector3
-	var origin := _ray_origin()
-	var normal := _ray_normal()
-	if absf(normal.z) > 0.0001:
-		var travel := (fallback_plane_z - origin.z) / normal.z
-		if travel > 0.0:
-			return origin + normal * travel
-	return origin + normal * 40.0
+func _update_aim(delta: float) -> void:
+	var target := 1.0 if _is_aiming() else 0.0
+	var blend := 1.0 - exp(-ads_speed * delta)
+	_ads = lerpf(_ads, target, blend)
+	position = hip_offset.lerp(ads_offset, _ads)
+
+
+func _update_sway(delta: float) -> void:
+	if aim_pivot == null:
+		return
+	var recover := 1.0 - exp(-sway_recovery * delta)
+	_sway_yaw = lerpf(_sway_yaw, 0.0, recover)
+	_sway_pitch = lerpf(_sway_pitch, 0.0, recover)
+	var tighten := lerpf(1.0, ads_sway_scale, _ads)
+	var yaw := _sway_yaw * tighten
+	var pitch := _sway_pitch * tighten
+	aim_pivot.rotation = Vector3(pitch, yaw, -yaw * 0.45)
+	aim_pivot.position = Vector3(-yaw * 0.14, pitch * 0.08, 0.0)
 
 
 func _fire() -> void:
@@ -127,13 +155,64 @@ func _start_reload() -> void:
 	_reload_tween.tween_property(recoil_pivot, "rotation", tilted, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_reload_tween.tween_interval(0.64)
 	_reload_tween.tween_callback(_complete_reload)
+	_play_pump()
+
+
+func _play_pump() -> void:
+	if _hand_pivot == null:
+		return
+	if _pump_tween != null and _pump_tween.is_valid():
+		_pump_tween.kill()
+	_hand_pivot.position = _hand_rest
+	var pulled := _hand_rest + Vector3(0.0, 0.0, _PUMP_SLIDE)
+	_pump_tween = create_tween()
+	_pump_tween.tween_property(_hand_pivot, "position", pulled, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_pump_tween.tween_interval(0.1)
+	_pump_tween.tween_property(_hand_pivot, "position", _hand_rest, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 func _complete_reload() -> void:
 	recoil_pivot.position = Vector3.ZERO
 	recoil_pivot.rotation = Vector3.ZERO
-	position = _rest_position
+	if _pump_tween != null and _pump_tween.is_valid():
+		_pump_tween.kill()
+	if _hand_pivot:
+		_hand_pivot.position = _hand_rest
+	_sleeve_wrist = _wrist_point()
+	_place_sleeve(_sleeve_wrist)
 	GameManager.finish_reload()
+
+
+func _update_sleeve(delta: float) -> void:
+	var target := _wrist_point()
+	var blend := 1.0 - exp(-_SLEEVE_FOLLOW * delta)
+	_sleeve_wrist = _sleeve_wrist.lerp(target, blend)
+	_place_sleeve(_sleeve_wrist)
+
+
+func _wrist_point() -> Vector3:
+	if _hand_pivot == null:
+		return _SHOULDER
+	return _hand_pivot.position + _WRIST_LOCAL
+
+
+func _place_sleeve(wrist: Vector3) -> void:
+	if _sleeve == null:
+		return
+	var delta := wrist - _SHOULDER
+	var length := delta.length()
+	if length < 0.001:
+		return
+	var y := delta / length
+	var x := y.cross(Vector3.FORWARD)
+	if x.length_squared() < 0.0001:
+		x = y.cross(Vector3.RIGHT)
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	# Stretch the unit-height cylinder along its local Y, from the shoulder to the wrist.
+	_sleeve.basis = Basis(x, y, z)
+	_sleeve.scale = Vector3(1.0, length, 1.0)
+	_sleeve.position = _SHOULDER + delta * 0.5
 
 
 func _play_recoil() -> void:
@@ -217,8 +296,8 @@ func _cast() -> Dictionary:
 
 
 func _ray_origin() -> Vector3:
-	return _camera.project_ray_origin(get_viewport().get_mouse_position())
+	return _camera.global_position
 
 
 func _ray_normal() -> Vector3:
-	return _camera.project_ray_normal(get_viewport().get_mouse_position())
+	return -_camera.global_transform.basis.z

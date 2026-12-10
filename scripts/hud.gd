@@ -1,5 +1,7 @@
 extends Control
-## Score, ammo, reload state, pause, and a screen-space crosshair.
+## Score, ammo, reload state, and pause. Aiming is the shotgun bead, so there is no crosshair.
+
+const HINT_TEXT := "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 
 @onready var _score_label: Label = $ScoreLabel
 @onready var _ammo_label: Label = $AmmoLabel
@@ -9,8 +11,6 @@ extends Control
 var _ammo: int = 3
 var _magazine: int = 3
 var _reloading: bool = false
-var _paused: bool = false
-var _hit_flash: float = 0.0
 var _hud_ready: bool = false
 var _score_tween: Tween
 var _ammo_tween: Tween
@@ -26,43 +26,16 @@ func _ready() -> void:
 	_style(_ammo_label, 28, Color(0.62, 0.95, 0.72))
 	_style(_hint_label, 16, Color(1, 1, 1, 0.55))
 	_style(_pause_label, 54, Color(0.97, 0.96, 0.92))
+	_hint_label.text = HINT_TEXT
 	_pause_label.visible = false
 	GameManager.score_changed.connect(_on_score)
 	GameManager.ammo_changed.connect(_on_ammo)
 	GameManager.reloading_changed.connect(_on_reloading)
-	GameManager.hit_confirmed.connect(_on_hit)
 	GameManager.dry_fire.connect(_on_dry_fire)
 	GameManager.pause_changed.connect(_on_pause)
 	_on_score(GameManager.score)
 	_on_ammo(GameManager.ammo, GameManager.MAGAZINE_SIZE)
 	_hud_ready = true
-
-
-func _process(delta: float) -> void:
-	if _hit_flash > 0.0:
-		_hit_flash = maxf(_hit_flash - delta, 0.0)
-	queue_redraw()
-
-
-func _draw() -> void:
-	if _paused:
-		return
-	var center := get_local_mouse_position()
-	var hot := clampf(_hit_flash / 0.12, 0.0, 1.0)
-	var color := Color(0.96, 0.97, 1.0).lerp(Color(1.0, 0.38, 0.28), hot)
-	_draw_ticks(center, 5.0, 12.0, 3.4, Color(0.02, 0.03, 0.05, 0.8))
-	_draw_ticks(center, 5.0, 12.0, 1.6, color)
-	draw_circle(center, 1.6, color)
-	if _reloading:
-		var spin := float(Time.get_ticks_msec()) * 0.006
-		draw_arc(center, 14.0, spin, spin + 2.1, 18, Color(1.0, 0.78, 0.35, 0.95), 2.0, true)
-
-
-func _draw_ticks(center: Vector2, gap: float, length: float, width: float, color: Color) -> void:
-	draw_line(center + Vector2(gap, 0.0), center + Vector2(gap + length, 0.0), color, width, true)
-	draw_line(center + Vector2(-gap, 0.0), center + Vector2(-gap - length, 0.0), color, width, true)
-	draw_line(center + Vector2(0.0, gap), center + Vector2(0.0, gap + length), color, width, true)
-	draw_line(center + Vector2(0.0, -gap), center + Vector2(0.0, -gap - length), color, width, true)
 
 
 func _on_score(new_score: int) -> void:
@@ -82,18 +55,12 @@ func _on_reloading(is_reloading: bool) -> void:
 	_refresh_ammo()
 
 
-func _on_hit() -> void:
-	_hit_flash = 0.12
-
-
 func _on_dry_fire() -> void:
 	_punch(_ammo_label, false)
 
 
 func _on_pause(is_paused: bool) -> void:
-	_paused = is_paused
 	_pause_label.visible = is_paused
-	queue_redraw()
 
 
 func _refresh_ammo() -> void:

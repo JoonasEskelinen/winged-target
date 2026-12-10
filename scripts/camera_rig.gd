@@ -1,9 +1,14 @@
 extends Node3D
-## Fixed camera with a few degrees of mouse parallax and trauma screen shake.
+## First-person rig. Mouse yaw/pitch on ParallaxPivot, ADS field of view, trauma shake.
 ## Shake amplitude is trauma squared, so light hits stay small and explosions punch.
 
-@export_range(2.0, 4.0, 0.1) var max_tilt_degrees: float = 3.0
-@export var tilt_smoothing: float = 7.0
+@export var mouse_sensitivity: float = 0.0018
+@export var yaw_limit_degrees: float = 55.0
+@export var pitch_min_degrees: float = -15.0
+@export var pitch_max_degrees: float = 60.0
+@export var hip_fov: float = 75.0
+@export var ads_fov: float = 58.0
+@export var ads_speed: float = 12.0
 @export var trauma_decay: float = 2.6
 @export var max_shake_offset: float = 0.16
 @export var max_shake_degrees: float = 2.4
@@ -14,11 +19,13 @@ extends Node3D
 
 var trauma: float = 0.0
 
-var _tilt: Vector2 = Vector2.ZERO
+var _yaw: float = 0.0
+var _pitch: float = 0.0
+var _ads: float = 0.0
 var _kick_pitch: float = 0.0
-var _base_fov: float = 65.0
 var _impact: float = 0.0
-var _fov_tween: Tween
+var _fov_kick: float = 0.0
+var _fov_kick_speed: float = 10.0
 var _noise := FastNoiseLite.new()
 
 
@@ -27,8 +34,33 @@ func _ready() -> void:
 	_noise.seed = randi()
 	_noise.frequency = 2.4
 	if _camera:
-		_base_fov = _camera.fov
+		_camera.fov = hip_fov
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	GameManager.pause_changed.connect(_on_pause)
 	GameManager.trauma_requested.connect(add_trauma)
+
+
+func _on_pause(is_paused: bool) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if is_paused else Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventMouseMotion:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	var motion := event as InputEventMouseMotion
+	# Positive pitch looks up. Negative yaw looks right.
+	_yaw = clampf(
+		_yaw - motion.relative.x * mouse_sensitivity,
+		deg_to_rad(-yaw_limit_degrees),
+		deg_to_rad(yaw_limit_degrees)
+	)
+	_pitch = clampf(
+		_pitch - motion.relative.y * mouse_sensitivity,
+		deg_to_rad(pitch_min_degrees),
+		deg_to_rad(pitch_max_degrees)
+	)
 
 
 func punch_shot() -> void:
@@ -44,13 +76,8 @@ func punch_explosion() -> void:
 
 
 func _kick_fov(degrees: float, recover_seconds: float) -> void:
-	if _camera == null:
-		return
-	if _fov_tween != null and _fov_tween.is_valid():
-		_fov_tween.kill()
-	_camera.fov = _base_fov + degrees
-	_fov_tween = create_tween()
-	_fov_tween.tween_property(_camera, "fov", _base_fov, recover_seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_fov_kick = degrees
+	_fov_kick_speed = degrees / maxf(recover_seconds, 0.01)
 
 
 func add_trauma(amount: float) -> void:
@@ -59,23 +86,31 @@ func add_trauma(amount: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_update_parallax(delta)
+	_update_look()
+	_update_fov(delta)
 	_update_shake(delta)
 
 
-func _update_parallax(delta: float) -> void:
-	var viewport_size := get_viewport().get_visible_rect().size
-	if viewport_size.x <= 1.0 or viewport_size.y <= 1.0:
+func _update_look() -> void:
+	if _parallax_pivot == null:
 		return
-	var mouse := get_viewport().get_mouse_position()
-	var nx := clampf(mouse.x / viewport_size.x * 2.0 - 1.0, -1.0, 1.0)
-	var ny := clampf(mouse.y / viewport_size.y * 2.0 - 1.0, -1.0, 1.0)
-	var max_rad := deg_to_rad(max_tilt_degrees)
-	# Positive pitch looks up. Negative yaw looks right.
-	var target := Vector2(-ny * max_rad, -nx * max_rad)
-	var blend := 1.0 - exp(-tilt_smoothing * delta)
-	_tilt = _tilt.lerp(target, blend)
-	_parallax_pivot.rotation = Vector3(_tilt.x, _tilt.y, 0.0)
+	_parallax_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
+
+
+func _is_aiming() -> bool:
+	if GameManager.paused or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+
+
+func _update_fov(delta: float) -> void:
+	if _camera == null:
+		return
+	var target := 1.0 if _is_aiming() else 0.0
+	var blend := 1.0 - exp(-ads_speed * delta)
+	_ads = lerpf(_ads, target, blend)
+	_fov_kick = move_toward(_fov_kick, 0.0, _fov_kick_speed * delta)
+	_camera.fov = lerpf(hip_fov, ads_fov, _ads) + _fov_kick
 
 
 func _update_shake(delta: float) -> void:

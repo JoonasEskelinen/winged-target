@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="1_camera"]
 [ext_resource type="Script" path="res://scripts/gun_3d.gd" id="2_gun"]
@@ -61,6 +61,67 @@ emission_enabled = true
 emission = Color(1, 0.75, 0.35, 1)
 emission_energy_multiplier = 16.0
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bead"]
+albedo_color = Color(0.95, 0.28, 0.05, 1)
+metallic = 0.55
+roughness = 0.28
+emission_enabled = true
+emission = Color(1, 0.34, 0.05, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="SphereMesh" id="SphereMesh_bead"]
+radius = 0.01
+height = 0.02
+radial_segments = 16
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sleeve"]
+albedo_color = Color(0.15, 0.18, 0.13, 1)
+roughness = 0.96
+metallic = 0.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_glove"]
+albedo_color = Color(0.07, 0.07, 0.075, 1)
+roughness = 0.62
+metallic = 0.06
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_sleeve"]
+top_radius = 0.018
+bottom_radius = 0.034
+height = 1.0
+radial_segments = 8
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_palm"]
+size = Vector3(0.034, 0.012, 0.058)
+
+[sub_resource type="BoxMesh" id="BoxMesh_heel"]
+size = Vector3(0.024, 0.02, 0.042)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_wrist"]
+radius = 0.015
+height = 0.04
+radial_segments = 6
+rings = 2
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_finger"]
+radius = 0.0065
+height = 0.03
+radial_segments = 6
+rings = 2
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_tip"]
+radius = 0.006
+height = 0.022
+radial_segments = 6
+rings = 2
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_thumb"]
+radius = 0.008
+height = 0.034
+radial_segments = 6
+rings = 2
+
 [node name="Main" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
@@ -110,13 +171,13 @@ script = ExtResource("1_camera")
 [node name="ShakePivot" type="Node3D" parent="CameraRig/ParallaxPivot"]
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/ParallaxPivot/ShakePivot"]
-fov = 65.0
+fov = 75.0
 current = true
 near = 0.05
 far = 400.0
 
 [node name="Gun" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, -0.34, -0.62)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, -0.08, -0.14)
 script = ExtResource("2_gun")
 
 [node name="FirePlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun"]
@@ -131,6 +192,103 @@ script = ExtResource("2_gun")
 position = Vector3(0, -0.02, 0.05)
 rotation_degrees = Vector3(0, 90, 0)
 scale = Vector3(0.15, 0.15, 0.15)
+
+[node name="SupportArm" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot"]
+
+[node name="Sleeve" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm"]
+material_override = SubResource("StandardMaterial3D_sleeve")
+mesh = SubResource("CylinderMesh_sleeve")
+cast_shadow = 0
+
+[node name="HandPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.008, -0.05, -0.28)
+
+[node name="Palm" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("BoxMesh_palm")
+cast_shadow = 0
+
+[node name="Heel" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.002, 0.006)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("BoxMesh_heel")
+cast_shadow = 0
+
+[node name="Wrist" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, -0.004, 0.014)
+rotation_degrees = Vector3(22, 28, 58)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_wrist")
+cast_shadow = 0
+
+[node name="Index" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.012, -0.001, -0.02)
+rotation_degrees = Vector3(0, 0, -90)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_finger")
+cast_shadow = 0
+
+[node name="IndexTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.022, 0.012, -0.02)
+rotation_degrees = Vector3(8, 0, 12)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_tip")
+cast_shadow = 0
+
+[node name="Middle" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.013, -0.001, -0.006)
+rotation_degrees = Vector3(0, 0, -90)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_finger")
+cast_shadow = 0
+
+[node name="MiddleTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.023, 0.013, -0.006)
+rotation_degrees = Vector3(4, 0, 10)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_tip")
+cast_shadow = 0
+
+[node name="Ring" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.012, -0.001, 0.008)
+rotation_degrees = Vector3(0, 0, -90)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_finger")
+cast_shadow = 0
+
+[node name="RingTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.021, 0.011, 0.008)
+rotation_degrees = Vector3(0, 0, 14)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_tip")
+cast_shadow = 0
+
+[node name="Pinky" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, -0.002, 0.02)
+rotation_degrees = Vector3(0, 0, -90)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_finger")
+cast_shadow = 0
+
+[node name="PinkyTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.018, 0.009, 0.021)
+rotation_degrees = Vector3(-6, 0, 16)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_tip")
+cast_shadow = 0
+
+[node name="Thumb" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.016, 0.016, 0.018)
+rotation_degrees = Vector3(62, 18, 28)
+material_override = SubResource("StandardMaterial3D_glove")
+mesh = SubResource("CapsuleMesh_thumb")
+cast_shadow = 0
+
+[node name="FrontSightBead" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.035, -0.595)
+material_override = SubResource("StandardMaterial3D_bead")
+mesh = SubResource("SphereMesh_bead")
+cast_shadow = 0
 
 [node name="MuzzleFlash" type="CSGSphere3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -0.66)
@@ -193,14 +351,14 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -280.0
+offset_left = -360.0
 offset_top = -46.0
-offset_right = 280.0
+offset_right = 360.0
 offset_bottom = -14.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-text = "LMB  Shoot     RMB / R  Reload     Esc  Pause"
+text = "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 horizontal_alignment = 1
 
 [node name="PauseLabel" type="Label" parent="HUD/Root"]
