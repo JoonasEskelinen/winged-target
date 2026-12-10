@@ -3,10 +3,15 @@ extends Node3D
 ## Fires on layer 2, recoils, and reloads. Right mouse aims. R reloads.
 
 @export_group("Aim")
-## Camera-local hip pose. Positive Z tucks the buttstock behind the camera.
-@export var hip_offset: Vector3 = Vector3(0.13, -0.08, -0.14)
-## Camera-local aim pose. Y cancels FrontSightBead's height so the bead sits on the center ray.
-@export var ads_offset: Vector3 = Vector3(0.0, -0.035, -0.18)
+## Camera-local hip pose. The buttstock drops off the bottom-right of the screen.
+@export var hip_offset: Vector3 = Vector3(0.16, -0.18, -0.32)
+## Shoulder angle in degrees. Yaw turns the barrel toward center; pitch stays almost level.
+@export var hip_rotation_degrees: Vector3 = Vector3(1.5, 5.0, 0.0)
+## Filled in by _align_ads_sights(). Z is how far the U-notch sits in front of the eye.
+@export var ads_offset: Vector3 = Vector3(0.0, -0.05, -0.4)
+@export var ads_rotation_degrees: Vector3 = Vector3.ZERO
+## Camera-space depth of the rear U-notch while aiming. The helper solves X, Y, and rotation.
+@export var ads_notch_distance: float = 0.44
 @export var ads_speed: float = 12.0
 ## Radians of lag per pixel of mouse movement. The shotgun trails a fast look, then settles.
 @export var weapon_sway: float = 0.0008
@@ -24,12 +29,14 @@ extends Node3D
 @onready var _muzzle_flash: Node3D = $AimPivot/RecoilPivot/MuzzleFlash
 @onready var _hand_pivot: Node3D = $AimPivot/RecoilPivot/SupportArm/HandPivot
 @onready var _sleeve: MeshInstance3D = $AimPivot/RecoilPivot/SupportArm/Sleeve
+@onready var _ear_l: Node3D = $AimPivot/RecoilPivot/RearSight/EarL
+@onready var _ear_r: Node3D = $AimPivot/RecoilPivot/RearSight/EarR
+@onready var _bead: MeshInstance3D = $AimPivot/RecoilPivot/FrontSight/Bead
 @onready var _fire_player: AudioStreamPlayer = $FirePlayer
 @onready var _reload_player: AudioStreamPlayer = $ReloadPlayer
 
 const _SWAY_LIMIT := 0.05
-const _SHOULDER := Vector3(-0.26, -0.34, 0.22)
-const _WRIST_LOCAL := Vector3(-0.028, -0.004, 0.016)
+const _SHOULDER := Vector3(-0.36, -0.34, 0.26)
 const _PUMP_SLIDE := 0.12
 const _SLEEVE_FOLLOW := 9.0
 
@@ -39,6 +46,7 @@ var _ads: float = 0.0
 var _sway_yaw: float = 0.0
 var _sway_pitch: float = 0.0
 var _hand_rest: Vector3 = Vector3.ZERO
+var _wrist_local: Vector3 = Vector3.ZERO
 var _sleeve_wrist: Vector3 = Vector3.ZERO
 var _recoil_tween: Tween
 var _reload_tween: Tween
@@ -49,9 +57,10 @@ var _flash_tween: Tween
 func _ready() -> void:
 	_camera = _find_camera()
 	_muzzle_flash.hide()
+	_build_support_arm()
+	_align_ads_sights()
 	position = hip_offset
-	if _hand_pivot:
-		_hand_rest = _hand_pivot.position
+	rotation_degrees = hip_rotation_degrees
 	_sleeve_wrist = _wrist_point()
 	_place_sleeve(_sleeve_wrist)
 	if fire_sound == null:
@@ -110,6 +119,7 @@ func _update_aim(delta: float) -> void:
 	var blend := 1.0 - exp(-ads_speed * delta)
 	_ads = lerpf(_ads, target, blend)
 	position = hip_offset.lerp(ads_offset, _ads)
+	rotation_degrees = hip_rotation_degrees.lerp(ads_rotation_degrees, _ads)
 
 
 func _update_sway(delta: float) -> void:
@@ -166,9 +176,9 @@ func _play_pump() -> void:
 	_hand_pivot.position = _hand_rest
 	var pulled := _hand_rest + Vector3(0.0, 0.0, _PUMP_SLIDE)
 	_pump_tween = create_tween()
-	_pump_tween.tween_property(_hand_pivot, "position", pulled, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_pump_tween.tween_interval(0.1)
-	_pump_tween.tween_property(_hand_pivot, "position", _hand_rest, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_pump_tween.tween_property(_hand_pivot, "position", pulled, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_pump_tween.tween_interval(0.08)
+	_pump_tween.tween_property(_hand_pivot, "position", _hand_rest, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 
 func _complete_reload() -> void:
@@ -193,7 +203,7 @@ func _update_sleeve(delta: float) -> void:
 func _wrist_point() -> Vector3:
 	if _hand_pivot == null:
 		return _SHOULDER
-	return _hand_pivot.position + _WRIST_LOCAL
+	return _hand_pivot.position + _wrist_local
 
 
 func _place_sleeve(wrist: Vector3) -> void:
@@ -209,10 +219,207 @@ func _place_sleeve(wrist: Vector3) -> void:
 		x = y.cross(Vector3.RIGHT)
 	x = x.normalized()
 	var z := x.cross(y).normalized()
-	# Stretch the unit-height cylinder along its local Y, from the shoulder to the wrist.
+	# Unit-length faceted sleeve, local Y running from the shoulder to the wrist.
 	_sleeve.basis = Basis(x, y, z)
 	_sleeve.scale = Vector3(1.0, length, 1.0)
 	_sleeve.position = _SHOULDER + delta * 0.5
+
+
+func _align_ads_sights() -> void:
+	if _ear_l == null or _ear_r == null or _bead == null or recoil_pivot == null:
+		return
+	var notch := _notch_local()
+	var bead_top := _bead_top_local()
+	var sight := bead_top - notch
+	if sight.length_squared() < 0.0001:
+		return
+	var dir := sight.normalized()
+	var look := Basis.looking_at(dir, Vector3.UP)
+	var align := look.inverse()
+	var turned := align * notch
+	ads_offset = Vector3(-turned.x, -turned.y, -ads_notch_distance - turned.z)
+	var euler := align.get_euler(EULER_ORDER_YXZ)
+	ads_rotation_degrees = Vector3(rad_to_deg(euler.x), rad_to_deg(euler.y), rad_to_deg(euler.z))
+
+
+func _notch_local() -> Vector3:
+	var to_recoil := recoil_pivot.global_transform.affine_inverse()
+	return (to_recoil * _ear_l.global_position + to_recoil * _ear_r.global_position) * 0.5
+
+
+func _bead_top_local() -> Vector3:
+	var aabb := _bead.mesh.get_aabb()
+	var top := Vector3(aabb.get_center().x, aabb.position.y + aabb.size.y, aabb.get_center().z)
+	return recoil_pivot.global_transform.affine_inverse() * _bead.to_global(top)
+
+
+func _build_support_arm() -> void:
+	if _hand_pivot == null or _sleeve == null:
+		return
+	_hand_pivot.position = Vector3(-0.02, -0.05, -0.27)
+	var to_hand := _hand_pivot.position - _SHOULDER
+	var reach := to_hand.length()
+	if reach < 0.001:
+		return
+	var dir := to_hand / reach
+	_wrist_local = -dir * 0.062
+	_hand_rest = _hand_pivot.position
+	var stale := _hand_pivot.get_children()
+	for child in stale:
+		child.free()
+	var sleeve_mat := _flat_mat(Color(0.149, 0.165, 0.180), 0.9)
+	var skin := _flat_mat(Color(0.898, 0.722, 0.6), 0.85)
+	var glove := _flat_mat(Color(0.122, 0.133, 0.149), 0.82)
+	_sleeve.material_override = sleeve_mat
+	_sleeve.mesh = _make_sleeve_mesh()
+	_sleeve.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add_taper(_hand_pivot, "Wrist", _wrist_local, _wrist_local * 0.22, 0.032, 0.028, skin)
+	_add_prism(_hand_pivot, "Palm", Vector3(0.016, -0.002, 0.0), Vector3(0, 0, 1), 0.074, 0.028, 0.012, glove)
+	_add_prism(_hand_pivot, "GloveBack", Vector3(-0.022, 0.02, 0.002), Vector3(0, 0, 1), 0.062, 0.016, 0.016, glove)
+	_add_prism(_hand_pivot, "Knuckles", Vector3(0.002, 0.008, -0.004), Vector3(0, 0, 1), 0.054, 0.015, 0.01, glove)
+	var slots: Array[Vector2] = [Vector2(-0.026, 0.0), Vector2(-0.009, 0.0), Vector2(0.008, 0.0), Vector2(0.025, 0.0)]
+	var names: PackedStringArray = ["Index", "Middle", "Ring", "Pinky"]
+	for i in names.size():
+		_build_finger(names[i], slots[i].x, glove, skin)
+	_build_thumb(skin)
+
+
+func _build_finger(finger_name: String, z: float, glove: Material, skin: Material) -> void:
+	var root := Vector3(-0.002, 0.008, z)
+	var under := Vector3(0.018, -0.008, z)
+	var side := Vector3(0.036, 0.006, z)
+	var tip := Vector3(0.046, 0.022, z)
+	_add_taper(_hand_pivot, finger_name + "Band", root, under, 0.012, 0.011, glove)
+	_add_taper(_hand_pivot, finger_name + "Mid", under, side, 0.011, 0.01, glove)
+	_add_taper(_hand_pivot, finger_name + "Tip", side, tip, 0.01, 0.008, skin)
+
+
+func _build_thumb(skin: Material) -> void:
+	var base := Vector3(-0.018, 0.028, 0.022)
+	var mid := Vector3(-0.006, 0.036, -0.01)
+	var tip := Vector3(0.002, 0.038, -0.052)
+	_add_taper(_hand_pivot, "Thumb", base, mid, 0.014, 0.012, skin)
+	_add_taper(_hand_pivot, "ThumbTip", mid, tip, 0.012, 0.009, skin)
+
+
+func _flat_mat(color: Color, roughness: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	mat.metallic = 0.0
+	return mat
+
+
+func _add_prism(parent: Node3D, node_name: String, origin: Vector3, axis: Vector3, length: float, rx: float, ry: float, mat: Material) -> void:
+	var y := axis.normalized()
+	var start := origin - y * (length * 0.5)
+	var finish := origin + y * (length * 0.5)
+	_add_taper(parent, node_name, start, finish, rx, ry, mat)
+
+
+func _add_taper(parent: Node3D, node_name: String, start: Vector3, finish: Vector3, radius_start: float, radius_end: float, mat: Material) -> void:
+	var node := MeshInstance3D.new()
+	node.name = node_name
+	node.mesh = _taper_mesh(start, finish, radius_start, radius_end)
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+
+
+func _make_sleeve_mesh() -> ArrayMesh:
+	var rings: Array = []
+	_keep_ring(rings, _ellipse_ring(-0.5, 0.062, 0.054))
+	_keep_ring(rings, _ellipse_ring(-0.18, 0.054, 0.048))
+	_keep_ring(rings, _ellipse_ring(0.16, 0.046, 0.04))
+	_keep_ring(rings, _ellipse_ring(0.34, 0.042, 0.037))
+	_keep_ring(rings, _ellipse_ring(0.4, 0.042, 0.037))
+	_keep_ring(rings, _ellipse_ring(0.44, 0.054, 0.048))
+	_keep_ring(rings, _ellipse_ring(0.5, 0.05, 0.045))
+	return _mesh_from_rings(rings)
+
+
+func _taper_mesh(start: Vector3, finish: Vector3, radius_start: float, radius_end: float) -> ArrayMesh:
+	var axis := finish - start
+	var length := axis.length()
+	if length < 0.0001:
+		return ArrayMesh.new()
+	var y := axis / length
+	var x := y.cross(Vector3.UP)
+	if x.length_squared() < 0.000001:
+		x = y.cross(Vector3.RIGHT)
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	var rings: Array = []
+	_keep_ring(rings, _oriented_ring(start, x, z, radius_start, radius_start * 0.92))
+	_keep_ring(rings, _oriented_ring((start + finish) * 0.5, x, z, (radius_start + radius_end) * 0.52, (radius_start + radius_end) * 0.48))
+	_keep_ring(rings, _oriented_ring(finish, x, z, radius_end, radius_end * 0.9))
+	return _mesh_from_rings(rings)
+
+
+func _keep_ring(rings: Array, ring: PackedVector3Array) -> void:
+	var copy := PackedVector3Array()
+	copy.append_array(ring)
+	rings.append(copy)
+
+
+func _ellipse_ring(y: float, rx: float, rz: float) -> PackedVector3Array:
+	return _oriented_ring(Vector3(0, y, 0), Vector3.RIGHT, Vector3.BACK, rx, rz)
+
+
+func _oriented_ring(center: Vector3, x: Vector3, z: Vector3, rx: float, rz: float) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for i in 8:
+		var angle := TAU * float(i) / 8.0 + PI / 8.0
+		ring.append(center + x * (cos(angle) * rx) + z * (sin(angle) * rz))
+	return ring
+
+
+func _mesh_from_rings(rings: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if rings.is_empty() or (rings[0] as PackedVector3Array).size() < 3:
+		return st.commit()
+	var count := (rings[0] as PackedVector3Array).size()
+	for r in range(rings.size() - 1):
+		var a := PackedVector3Array()
+		a.append_array(rings[r])
+		var b := PackedVector3Array()
+		b.append_array(rings[r + 1])
+		for i in count:
+			var j := (i + 1) % count
+			_add_face(st, a[i], a[j], b[j])
+			_add_face(st, a[i], b[j], b[i])
+	_add_cap(st, rings[0], true)
+	_add_cap(st, rings[rings.size() - 1], false)
+	return st.commit()
+
+
+func _add_cap(st: SurfaceTool, ring: PackedVector3Array, flip: bool) -> void:
+	if ring.size() < 3:
+		return
+	var center := Vector3.ZERO
+	for point in ring:
+		center += point
+	center /= float(ring.size())
+	for i in ring.size():
+		var j := (i + 1) % ring.size()
+		if flip:
+			_add_face(st, center, ring[j], ring[i])
+		else:
+			_add_face(st, center, ring[i], ring[j])
+
+
+func _add_face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	var normal := (b - a).cross(c - a)
+	if normal.length_squared() <= 0.0:
+		return
+	normal = normal.normalized()
+	st.set_normal(normal)
+	st.add_vertex(a)
+	st.set_normal(normal)
+	st.add_vertex(b)
+	st.set_normal(normal)
+	st.add_vertex(c)
 
 
 func _play_recoil() -> void:

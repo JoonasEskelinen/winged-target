@@ -1,13 +1,13 @@
-[gd_scene load_steps=28 format=3]
+[gd_scene format=3 uid="uid://brtc3w8ttu0qv"]
 
-[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="1_camera"]
-[ext_resource type="Script" path="res://scripts/gun_3d.gd" id="2_gun"]
-[ext_resource type="Script" path="res://scripts/spawner_3d.gd" id="3_spawner"]
-[ext_resource type="Script" path="res://scripts/hud.gd" id="4_hud"]
-[ext_resource type="PackedScene" path="res://scenes/duck_3d.tscn" id="5_duck"]
+[ext_resource type="Script" uid="uid://byby60a8k45lc" path="res://scripts/camera_rig.gd" id="1_camera"]
+[ext_resource type="Script" uid="uid://bbx5wt0j6hm3w" path="res://scripts/gun_3d.gd" id="2_gun"]
+[ext_resource type="Script" uid="uid://cyh2avndsiea8" path="res://scripts/spawner_3d.gd" id="3_spawner"]
+[ext_resource type="Script" uid="uid://c5nrp7atmbfyd" path="res://scripts/hud.gd" id="4_hud"]
+[ext_resource type="PackedScene" uid="uid://br7nvgwnhc377" path="res://scenes/duck_3d.tscn" id="5_duck"]
 [ext_resource type="PackedScene" path="res://scenes/drone_3d.tscn" id="6_drone"]
-[ext_resource type="PackedScene" path="res://assets/shotgun.glb" id="7_shotgun"]
-[ext_resource type="Script" path="res://scripts/forest_generator.gd" id="8_forest"]
+[ext_resource type="PackedScene" uid="uid://blj7ecf22fl2m" path="res://assets/shotgun.glb" id="7_shotgun"]
+[ext_resource type="Script" uid="uid://dho7ud4p7g8va" path="res://scripts/forest_generator.gd" id="8_forest"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.15, 0.36, 0.75, 1)
@@ -27,7 +27,6 @@ sky_material = SubResource("ProceduralSkyMaterial_sky")
 background_mode = 2
 sky = SubResource("Sky_world")
 ambient_light_source = 3
-ambient_light_energy = 1.0
 tonemap_mode = 3
 tonemap_exposure = 1.05
 glow_enabled = true
@@ -36,9 +35,7 @@ glow_strength = 0.9
 glow_bloom = 0.2
 glow_hdr_threshold = 0.95
 fog_enabled = true
-fog_mode = 0
 fog_light_color = Color(0.74, 0.84, 0.93, 1)
-fog_density = 0.01
 fog_aerial_perspective = 0.55
 fog_sky_affect = 0.62
 
@@ -46,272 +43,243 @@ fog_sky_affect = 0.62
 albedo_color = Color(0.32, 0.48, 0.26, 1)
 roughness = 0.95
 
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+material = SubResource("StandardMaterial3D_ground")
+size = Vector3(180, 1, 200)
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ridge"]
 albedo_color = Color(0.1, 0.2, 0.11, 1)
 roughness = 0.9
 
-[sub_resource type="BoxMesh" id="BoxMesh_ground"]
-size = Vector3(180, 1, 200)
-material = SubResource("StandardMaterial3D_ground")
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_steel"]
+albedo_color = Color(0.11, 0.115, 0.12, 1)
+metallic = 0.9
+roughness = 0.36
+
+[sub_resource type="BoxMesh" id="BoxMesh_rail"]
+size = Vector3(0.0065, 0.004, 0.48)
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.005, 0.007, 0.008)
+
+[sub_resource type="BoxMesh" id="BoxMesh_rear"]
+size = Vector3(0.016, 0.007, 0.024)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ear"]
+size = Vector3(0.0032, 0.01, 0.009)
+
+[sub_resource type="BoxMesh" id="BoxMesh_front"]
+size = Vector3(0.006, 0.01, 0.008)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stem"]
+size = Vector3(0.0024, 0.012, 0.0024)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fiber"]
+albedo_color = Color(0.95, 0.24, 0.06, 1)
+roughness = 0.28
+emission_enabled = true
+emission = Color(1, 0.28, 0.05, 1)
+emission_energy_multiplier = 1.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_fiber"]
+size = Vector3(0.0032, 0.007, 0.0032)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sleeve"]
+albedo_color = Color(0.149, 0.165, 0.18, 1)
+roughness = 0.9
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muzzle"]
 shading_mode = 0
 albedo_color = Color(1, 0.9, 0.6, 1)
-emission_enabled = true
-emission = Color(1, 0.75, 0.35, 1)
-emission_energy_multiplier = 16.0
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bead"]
-albedo_color = Color(0.95, 0.28, 0.05, 1)
-metallic = 0.55
-roughness = 0.28
-emission_enabled = true
-emission = Color(1, 0.34, 0.05, 1)
-emission_energy_multiplier = 2.2
+[node name="Main" type="Node3D" unique_id=11030379]
 
-[sub_resource type="SphereMesh" id="SphereMesh_bead"]
-radius = 0.01
-height = 0.02
-radial_segments = 16
-rings = 8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sleeve"]
-albedo_color = Color(0.15, 0.18, 0.13, 1)
-roughness = 0.96
-metallic = 0.0
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_glove"]
-albedo_color = Color(0.07, 0.07, 0.075, 1)
-roughness = 0.62
-metallic = 0.06
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_sleeve"]
-top_radius = 0.018
-bottom_radius = 0.034
-height = 1.0
-radial_segments = 8
-rings = 1
-
-[sub_resource type="BoxMesh" id="BoxMesh_palm"]
-size = Vector3(0.034, 0.012, 0.058)
-
-[sub_resource type="BoxMesh" id="BoxMesh_heel"]
-size = Vector3(0.024, 0.02, 0.042)
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_wrist"]
-radius = 0.015
-height = 0.04
-radial_segments = 6
-rings = 2
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_finger"]
-radius = 0.0065
-height = 0.03
-radial_segments = 6
-rings = 2
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_tip"]
-radius = 0.006
-height = 0.022
-radial_segments = 6
-rings = 2
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_thumb"]
-radius = 0.008
-height = 0.034
-radial_segments = 6
-rings = 2
-
-[node name="Main" type="Node3D"]
-
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=701535479]
 environment = SubResource("Environment_world")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-50, 30, 0)
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1523232682]
+transform = Transform3D(0.8660254, -0.38302222, 0.32139382, 0, 0.64278764, 0.76604444, -0.5, -0.66341394, 0.5566704, 0, 0, 0)
 light_color = Color(1, 0.97, 0.92, 1)
 light_energy = 1.15
 shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 1.5
 directional_shadow_mode = 1
 directional_shadow_blend_splits = true
 directional_shadow_max_distance = 130.0
-shadow_bias = 0.05
-shadow_normal_bias = 1.5
-shadow_blur = 1.0
 
-[node name="SkyFill" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-18, -150, 0)
+[node name="SkyFill" type="DirectionalLight3D" parent="." unique_id=1919738349]
+transform = Transform3D(-0.8660254, 0.15450852, -0.47552833, 0, 0.95105654, 0.309017, 0.50000006, 0.26761657, -0.8236391, 0, 0, 0)
 light_color = Color(0.62, 0.74, 0.95, 1)
 light_energy = 0.28
-shadow_enabled = false
 
-[node name="Ground" type="MeshInstance3D" parent="."]
+[node name="Ground" type="MeshInstance3D" parent="." unique_id=987031488]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -40)
-mesh = SubResource("BoxMesh_ground")
 cast_shadow = 0
+mesh = SubResource("BoxMesh_ground")
 
-[node name="Horizon" type="Node3D" parent="."]
+[node name="Horizon" type="Node3D" parent="." unique_id=173985612]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -58)
 
-[node name="Ridge" type="CSGBox3D" parent="Horizon"]
+[node name="Ridge" type="CSGBox3D" parent="Horizon" unique_id=502727605]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -42)
 size = Vector3(180, 5, 12)
 material = SubResource("StandardMaterial3D_ridge")
-use_collision = false
 
-[node name="ForestGenerator" type="Node3D" parent="."]
+[node name="ForestGenerator" type="Node3D" parent="." unique_id=392358024]
 script = ExtResource("8_forest")
 
-[node name="CameraRig" type="Node3D" parent="."]
+[node name="CameraRig" type="Node3D" parent="." unique_id=1807595928]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 6)
 script = ExtResource("1_camera")
 
-[node name="ParallaxPivot" type="Node3D" parent="CameraRig"]
+[node name="ParallaxPivot" type="Node3D" parent="CameraRig" unique_id=1339691744]
 
-[node name="ShakePivot" type="Node3D" parent="CameraRig/ParallaxPivot"]
+[node name="ShakePivot" type="Node3D" parent="CameraRig/ParallaxPivot" unique_id=1792397550]
 
-[node name="Camera3D" type="Camera3D" parent="CameraRig/ParallaxPivot/ShakePivot"]
+[node name="Camera3D" type="Camera3D" parent="CameraRig/ParallaxPivot/ShakePivot" unique_id=105800676]
 fov = 75.0
 current = true
 near = 0.05
 far = 400.0
 
-[node name="Gun" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, -0.08, -0.14)
+[node name="Gun" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D" unique_id=1427393895]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16, -0.18, -0.32)
 script = ExtResource("2_gun")
+hip_offset = Vector3(0.16, -0.18, -0.32)
+hip_rotation_degrees = Vector3(1.5, 5, 0)
 
-[node name="FirePlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun"]
+[node name="FirePlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun" unique_id=475872309]
 
-[node name="ReloadPlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun"]
+[node name="ReloadPlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun" unique_id=1253339286]
 
-[node name="AimPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun"]
+[node name="AimPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun" unique_id=735760073]
 
-[node name="RecoilPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot"]
+[node name="RecoilPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot" unique_id=689245498]
 
-[node name="Shotgun" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot" instance=ExtResource("7_shotgun")]
-position = Vector3(0, -0.02, 0.05)
-rotation_degrees = Vector3(0, 90, 0)
-scale = Vector3(0.15, 0.15, 0.15)
+[node name="Shotgun" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot" unique_id=101231411 instance=ExtResource("7_shotgun")]
+transform = Transform3D(-6.5567085e-09, 0, 0.15, 0, 0.15, 0, -0.15, 0, -6.5567085e-09, 0, -0.02, 0.05)
 
-[node name="SupportArm" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot"]
+[node name="VentilatedRib" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot" unique_id=1884861907]
 
-[node name="Sleeve" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm"]
+[node name="Rail" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=1179074517]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.036, -0.32)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_rail")
+
+[node name="Post1" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=1429411674]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0305, -0.5)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post2" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=1524281455]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0305, -0.44)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post3" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=866721270]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0305, -0.38)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post4" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=801304103]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0305, -0.32)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post5" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=2043846955]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0305, -0.26)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post6" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=693667785]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0305, -0.2)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post7" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/VentilatedRib" unique_id=1753623244]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0305, -0.14)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_post")
+
+[node name="RearSight" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot" unique_id=1159125518]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.02)
+
+[node name="Base" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/RearSight" unique_id=733622414]
+transform = Transform3D(1, 0, 0, 0, 0.9702957, -0.2419219, 0, 0.2419219, 0.9702957, 0, 0.039, 0.004)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_rear")
+
+[node name="EarL" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/RearSight" unique_id=1380941521]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0065, 0.049, -0.004)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_ear")
+
+[node name="EarR" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/RearSight" unique_id=264588438]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0065, 0.049, -0.004)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_ear")
+
+[node name="FrontSight" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot" unique_id=1261261517]
+
+[node name="Base" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/FrontSight" unique_id=956942499]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, -0.572)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_front")
+
+[node name="Stem" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/FrontSight" unique_id=870259619]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.042, -0.58)
+material_override = SubResource("StandardMaterial3D_steel")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_stem")
+
+[node name="Bead" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/FrontSight" unique_id=586551969]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.048, -0.582)
+material_override = SubResource("StandardMaterial3D_fiber")
+cast_shadow = 0
+mesh = SubResource("BoxMesh_fiber")
+
+[node name="SupportArm" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot" unique_id=1186467453]
+
+[node name="Sleeve" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm" unique_id=89048303]
 material_override = SubResource("StandardMaterial3D_sleeve")
-mesh = SubResource("CylinderMesh_sleeve")
 cast_shadow = 0
 
-[node name="HandPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.008, -0.05, -0.28)
+[node name="HandPivot" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm" unique_id=1434025838]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, -0.05, -0.27)
 
-[node name="Palm" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("BoxMesh_palm")
-cast_shadow = 0
-
-[node name="Heel" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.002, 0.006)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("BoxMesh_heel")
-cast_shadow = 0
-
-[node name="Wrist" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, -0.004, 0.014)
-rotation_degrees = Vector3(22, 28, 58)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_wrist")
-cast_shadow = 0
-
-[node name="Index" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.012, -0.001, -0.02)
-rotation_degrees = Vector3(0, 0, -90)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_finger")
-cast_shadow = 0
-
-[node name="IndexTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.022, 0.012, -0.02)
-rotation_degrees = Vector3(8, 0, 12)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_tip")
-cast_shadow = 0
-
-[node name="Middle" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.013, -0.001, -0.006)
-rotation_degrees = Vector3(0, 0, -90)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_finger")
-cast_shadow = 0
-
-[node name="MiddleTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.023, 0.013, -0.006)
-rotation_degrees = Vector3(4, 0, 10)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_tip")
-cast_shadow = 0
-
-[node name="Ring" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.012, -0.001, 0.008)
-rotation_degrees = Vector3(0, 0, -90)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_finger")
-cast_shadow = 0
-
-[node name="RingTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.021, 0.011, 0.008)
-rotation_degrees = Vector3(0, 0, 14)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_tip")
-cast_shadow = 0
-
-[node name="Pinky" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, -0.002, 0.02)
-rotation_degrees = Vector3(0, 0, -90)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_finger")
-cast_shadow = 0
-
-[node name="PinkyTip" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.018, 0.009, 0.021)
-rotation_degrees = Vector3(-6, 0, 16)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_tip")
-cast_shadow = 0
-
-[node name="Thumb" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/SupportArm/HandPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.016, 0.016, 0.018)
-rotation_degrees = Vector3(62, 18, 28)
-material_override = SubResource("StandardMaterial3D_glove")
-mesh = SubResource("CapsuleMesh_thumb")
-cast_shadow = 0
-
-[node name="FrontSightBead" type="MeshInstance3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.035, -0.595)
-material_override = SubResource("StandardMaterial3D_bead")
-mesh = SubResource("SphereMesh_bead")
-cast_shadow = 0
-
-[node name="MuzzleFlash" type="CSGSphere3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot"]
+[node name="MuzzleFlash" type="CSGSphere3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot" unique_id=1260916494]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -0.66)
 visible = false
 radius = 0.12
 material = SubResource("StandardMaterial3D_muzzle")
-use_collision = false
 
-[node name="FlashLight" type="OmniLight3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/MuzzleFlash"]
+[node name="FlashLight" type="OmniLight3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun/AimPivot/RecoilPivot/MuzzleFlash" unique_id=99559386]
 light_color = Color(1, 0.8, 0.45, 1)
 light_energy = 8.0
 omni_range = 3.6
-shadow_enabled = false
 
-[node name="Spawner" type="Node3D" parent="."]
+[node name="Spawner" type="Node3D" parent="." unique_id=789424690]
 script = ExtResource("3_spawner")
 duck_scene = ExtResource("5_duck")
 drone_scene = ExtResource("6_drone")
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1783428324]
 layer = 10
 
-[node name="Root" type="Control" parent="HUD"]
+[node name="Root" type="Control" parent="HUD" unique_id=316163712]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -321,16 +289,15 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("4_hud")
 
-[node name="ScoreLabel" type="Label" parent="HUD/Root"]
+[node name="ScoreLabel" type="Label" parent="HUD/Root" unique_id=1873677268]
 layout_mode = 0
 offset_left = 28.0
 offset_top = 18.0
 offset_right = 460.0
 offset_bottom = 70.0
-mouse_filter = 2
 text = "SCORE  000000"
 
-[node name="AmmoLabel" type="Label" parent="HUD/Root"]
+[node name="AmmoLabel" type="Label" parent="HUD/Root" unique_id=549041024]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
@@ -340,11 +307,10 @@ offset_top = 18.0
 offset_right = -28.0
 offset_bottom = 70.0
 grow_horizontal = 0
-mouse_filter = 2
 text = "● ● ●  3/3"
 horizontal_alignment = 2
 
-[node name="HintLabel" type="Label" parent="HUD/Root"]
+[node name="HintLabel" type="Label" parent="HUD/Root" unique_id=1889508545]
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
@@ -357,11 +323,10 @@ offset_right = 360.0
 offset_bottom = -14.0
 grow_horizontal = 2
 grow_vertical = 0
-mouse_filter = 2
 text = "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 horizontal_alignment = 1
 
-[node name="PauseLabel" type="Label" parent="HUD/Root"]
+[node name="PauseLabel" type="Label" parent="HUD/Root" unique_id=1029870585]
 visible = false
 layout_mode = 1
 anchors_preset = 8
@@ -375,7 +340,6 @@ offset_right = 180.0
 offset_bottom = 40.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
 text = "PAUSED"
 horizontal_alignment = 1
 vertical_alignment = 1
