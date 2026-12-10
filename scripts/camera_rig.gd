@@ -8,7 +8,8 @@ extends Node3D
 @export var pitch_max_degrees: float = 60.0
 @export var hip_fov: float = 75.0
 @export var ads_fov: float = 58.0
-@export var ads_speed: float = 12.0
+@export var ads_speed: float = 14.0
+@export_range(0.3, 1.0, 0.05) var ads_sensitivity_scale: float = 0.68
 @export var trauma_decay: float = 2.6
 @export var max_shake_offset: float = 0.16
 @export var max_shake_degrees: float = 2.4
@@ -50,14 +51,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	var motion := event as InputEventMouseMotion
+	var sensitivity := mouse_sensitivity * lerpf(1.0, ads_sensitivity_scale, _ads)
 	# Positive pitch looks up. Negative yaw looks right.
 	_yaw = clampf(
-		_yaw - motion.relative.x * mouse_sensitivity,
+		_yaw - motion.relative.x * sensitivity,
 		deg_to_rad(-yaw_limit_degrees),
 		deg_to_rad(yaw_limit_degrees)
 	)
 	_pitch = clampf(
-		_pitch - motion.relative.y * mouse_sensitivity,
+		_pitch - motion.relative.y * sensitivity,
 		deg_to_rad(pitch_min_degrees),
 		deg_to_rad(pitch_max_degrees)
 	)
@@ -98,7 +100,7 @@ func _update_look() -> void:
 
 
 func _is_aiming() -> bool:
-	if GameManager.paused or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if GameManager.paused or GameManager.reloading or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return false
 	return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
