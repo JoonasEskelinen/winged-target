@@ -29,7 +29,7 @@ func points_value() -> int:
 	return 100
 
 
-func take_hit(_from_blast: bool = false) -> bool:
+func take_hit(_from_blast: bool = false, _hit_position: Vector3 = Vector3.INF) -> bool:
 	return false
 
 

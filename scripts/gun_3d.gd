@@ -166,6 +166,8 @@ func _fire() -> void:
 	if _cooldown > 0.0:
 		return
 	if not GameManager.try_fire():
+		if not GameManager.reloading and GameManager.ammo <= 0:
+			_cooldown = 0.12
 		return
 	_cooldown = fire_cooldown
 	_play_fire_sound()
@@ -174,10 +176,14 @@ func _fire() -> void:
 	_punch_camera()
 	var hit := _cast()
 	if hit.is_empty():
+		GameManager.reset_combo()
 		return
 	var target := hit["collider"] as Target3D
-	if target and target.take_hit():
+	var hit_pos: Vector3 = hit.get("position", target.global_position if target else Vector3.ZERO)
+	if target and target.take_hit(false, hit_pos):
 		GameManager.notify_hit()
+	else:
+		GameManager.reset_combo()
 
 
 func _start_reload() -> void:

@@ -66,11 +66,12 @@ func setup(start: Vector3, travel_direction: float, lane: float) -> void:
 	_choose_waypoint()
 
 
-func take_hit(_from_blast: bool = false) -> bool:
+func take_hit(_from_blast: bool = false, hit_position: Vector3 = Vector3.INF) -> bool:
 	if dead:
 		return false
 	disable_hit_detection()
-	GameManager.add_score(DRONE_SCORE)
+	var impact_pos := hit_position if hit_position.is_finite() else global_position
+	GameManager.register_kill(DRONE_SCORE, impact_pos, "BOOM!", Color(1.0, 0.52, 0.18))
 	_punch_explosion()
 	_explode()
 	queue_free()

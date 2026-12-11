@@ -36,6 +36,9 @@ const _BEAK_TO_LOOK_YAW := PI * 0.5
 @onready var _visual: Node3D = $Visual
 @onready var _model: Node3D = $Visual/Model
 
+static var _feather_mesh: BoxMesh
+static var _feather_process_mat: ParticleProcessMaterial
+
 var _speed: float = 8.0
 var _base_y: float = 2.0
 var _time: float = 0.0
@@ -82,15 +85,20 @@ func setup(start: Vector3, travel_direction: float, lane: float) -> void:
 	_arm_swoop(start)
 
 
-func take_hit(from_blast: bool = false) -> bool:
+func take_hit(from_blast: bool = false, hit_position: Vector3 = Vector3.INF) -> bool:
 	if dead:
 		return false
 	disable_hit_detection()
+	var impact_pos := hit_position if hit_position.is_finite() else global_position
 	var points := points_value()
-	if _swoop_stage > 0:
+	var is_dive := _swoop_stage > 0
+	if is_dive:
 		points = int(round(float(points) * swoop_score_multiplier))
 	var bonus := 50 if from_blast else 0
-	GameManager.add_score(points + bonus)
+	var tag := "BOOM!" if from_blast else ("DIVE!" if is_dive else "")
+	var color := Color(1.0, 0.56, 0.22) if from_blast else (Color(1.0, 0.84, 0.30) if is_dive else Color(1.0, 0.96, 0.82))
+	GameManager.register_kill(points + bonus, impact_pos, tag, color)
+	_spawn_feathers(impact_pos, from_blast)
 	_velocity = Vector3(direction * 1.1, 2.2, 0.0)
 	var spin_z := randf_range(8.0, 14.0)
 	if randf() < 0.5:
@@ -330,3 +338,96 @@ func _darken_node(node: Node) -> void:
 			material.albedo_color = material.albedo_color.darkened(0.45)
 	for child in node.get_children():
 		_darken_node(child)
+
+
+func _spawn_feathers(impact_pos: Vector3, from_blast: bool) -> void:
+	_ensure_feather_resources()
+	var container: Node = get_tree().current_scene
+	if container == null:
+		container = get_parent()
+	if container == null:
+		return
+	var particles := GPUParticles3D.new()
+	particles.amount = 26 if from_blast else 20
+	particles.lifetime = 0.85
+	particles.one_shot = true
+	particles.explosiveness = 0.94
+	particles.randomness = 0.25
+	particles.visibility_aabb = AABB(Vector3(-5.0, -5.0, -5.0), Vector3(10.0, 10.0, 10.0))
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.process_material = _feather_process_mat
+	particles.draw_pass_1 = _feather_mesh
+	container.add_child(particles)
+	particles.global_position = impact_pos
+	particles.emitting = true
+	particles.restart()
+	get_tree().create_timer(1.15, false).timeout.connect(particles.queue_free)
+
+
+static func _ensure_feather_resources() -> void:
+	if _feather_mesh != null and _feather_process_mat != null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.85
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.14, 0.028, 0.34)
+	mesh.material = mat
+	_feather_mesh = mesh
+
+	var initial_gradient := Gradient.new()
+	initial_gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	initial_gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.55, 0.80])
+	initial_gradient.colors = PackedColorArray([
+		Color(0.97, 0.96, 0.92, 1.0),
+		Color(0.90, 0.85, 0.75, 1.0),
+		Color(0.48, 0.30, 0.17, 1.0),
+		Color(0.30, 0.19, 0.11, 1.0),
+	])
+	var initial_ramp := GradientTexture1D.new()
+	initial_ramp.gradient = initial_gradient
+
+	var alpha_gradient := Gradient.new()
+	alpha_gradient.offsets = PackedFloat32Array([0.0, 0.68, 1.0])
+	alpha_gradient.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var alpha_ramp := GradientTexture1D.new()
+	alpha_ramp.gradient = alpha_gradient
+
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 1.0))
+	scale_curve.add_point(Vector2(0.7, 1.0))
+	scale_curve.add_point(Vector2(1.0, 0.25))
+	var scale_tex := CurveTexture.new()
+	scale_tex.curve = scale_curve
+
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.22
+	pm.direction = Vector3(0.0, 0.6, 0.0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 3.2
+	pm.initial_velocity_max = 7.4
+	pm.damping_min = 3.8
+	pm.damping_max = 6.2
+	pm.gravity = Vector3(0.0, -3.2, 0.0)
+	pm.particle_flag_rotate_y = true
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.angular_velocity_min = -240.0
+	pm.angular_velocity_max = 240.0
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 1.4
+	pm.turbulence_noise_scale = 3.5
+	pm.scale_min = 0.7
+	pm.scale_max = 1.25
+	pm.scale_curve = scale_tex
+	pm.color_initial_ramp = initial_ramp
+	pm.color_ramp = alpha_ramp
+	_feather_process_mat = pm

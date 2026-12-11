@@ -145,16 +145,12 @@ script = ExtResource("1_camera")
 [node name="ShakePivot" type="Node3D" parent="CameraRig/ParallaxPivot" unique_id=1792397550]
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/ParallaxPivot/ShakePivot" unique_id=105800676]
-fov = 75.0
 current = true
-near = 0.05
 far = 400.0
 
 [node name="Gun" type="Node3D" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D" unique_id=1427393895]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.165, -0.15, -0.14)
 script = ExtResource("2_gun")
-hip_offset = Vector3(0.165, -0.15, -0.14)
-hip_rotation_degrees = Vector3(1.2, 6.8, -2.2)
 
 [node name="FirePlayer" type="AudioStreamPlayer" parent="CameraRig/ParallaxPivot/ShakePivot/Camera3D/Gun" unique_id=475872309]
 
@@ -322,6 +318,15 @@ offset_right = 460.0
 offset_bottom = 70.0
 text = "SCORE  000000"
 
+[node name="ComboLabel" type="Label" parent="HUD/Root" unique_id=191122401]
+visible = false
+layout_mode = 0
+offset_left = 28.0
+offset_top = 64.0
+offset_right = 320.0
+offset_bottom = 104.0
+text = "x2 COMBO"
+
 [node name="AmmoLabel" type="Label" parent="HUD/Root" unique_id=549041024]
 layout_mode = 1
 anchors_preset = 1
@@ -334,6 +339,23 @@ offset_bottom = 70.0
 grow_horizontal = 0
 text = "● ● ●  3/3"
 horizontal_alignment = 2
+
+[node name="ReloadPromptLabel" type="Label" parent="HUD/Root" unique_id=191122402]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -94.0
+offset_right = 220.0
+offset_bottom = -52.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "RELOAD [R]"
+horizontal_alignment = 1
 
 [node name="HintLabel" type="Label" parent="HUD/Root" unique_id=1889508545]
 layout_mode = 1
@@ -350,6 +372,16 @@ grow_horizontal = 2
 grow_vertical = 0
 text = "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 horizontal_alignment = 1
+
+[node name="PopupLayer" type="Control" parent="HUD/Root" unique_id=191122403]
+process_mode = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="PauseLabel" type="Label" parent="HUD/Root" unique_id=1029870585]
 visible = false
