@@ -26,6 +26,10 @@ const _FOREST_Z := -24.0
 @onready var _glow: OmniLight3D = $Visual/Glow
 @onready var _beacon: MeshInstance3D = $Visual/Beacon
 
+static var _palette_mats: Dictionary = {}
+static var _shared_beacon_mat: StandardMaterial3D
+static var _blast_sphere: SphereShape3D
+
 var _rotor_pivots: Array[Node3D] = []
 var _beacon_material: StandardMaterial3D
 
@@ -48,7 +52,9 @@ func _ready() -> void:
 	_apply_palette()
 	_mount_model_rotors()
 	if _beacon and _beacon.material_override is StandardMaterial3D:
-		_beacon_material = (_beacon.material_override as StandardMaterial3D).duplicate()
+		if _shared_beacon_mat == null:
+			_shared_beacon_mat = (_beacon.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+		_beacon_material = _shared_beacon_mat
 		_beacon.material_override = _beacon_material
 
 
@@ -162,11 +168,7 @@ func _paint_meshes(node: Node) -> void:
 		var source_mesh := mesh_instance.mesh
 		if source_mesh:
 			for surface in source_mesh.get_surface_count():
-				var source := mesh_instance.get_active_material(surface)
-				var material := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
-				material.albedo_texture = _PALETTE
-				material.albedo_color = Color.WHITE
-				mesh_instance.set_surface_override_material(surface, material)
+				mesh_instance.set_surface_override_material(surface, _get_cached_surface_material(mesh_instance, surface))
 	for child in node.get_children():
 		_paint_meshes(child)
 
@@ -229,10 +231,11 @@ func _explode() -> void:
 
 
 func _blast_ducks() -> void:
-	var sphere := SphereShape3D.new()
-	sphere.radius = explosion_radius
+	if _blast_sphere == null:
+		_blast_sphere = SphereShape3D.new()
+		_blast_sphere.radius = explosion_radius
 	var params := PhysicsShapeQueryParameters3D.new()
-	params.shape = sphere
+	params.shape = _blast_sphere
 	params.transform = Transform3D(Basis.IDENTITY, global_position)
 	params.collision_mask = GameManager.TARGET_LAYER
 	params.collide_with_areas = true
@@ -241,8 +244,11 @@ func _blast_ducks() -> void:
 	excluded.append(get_rid())
 	params.exclude = excluded
 	var hits: Array = get_world_3d().direct_space_state.intersect_shape(params, 24)
-	for hit_result in hits:
-		var duck := (hit_result as Dictionary).get("collider") as Duck3D
+	for hit_result: Variant in hits:
+		var hit_dict := hit_result as Dictionary
+		if hit_dict.is_empty():
+			continue
+		var duck: Duck3D = hit_dict.get("collider") as Duck3D
 		if duck:
 			duck.take_hit(true)
 
@@ -253,3 +259,63 @@ func _punch_explosion() -> void:
 		rig.punch_explosion()
 	else:
 		GameManager.request_shake(1.0)
+
+
+static func ensure_shared_resources() -> void:
+	if not _palette_mats.is_empty() and _shared_beacon_mat != null:
+		return
+	var drone_scene := load("res://scenes/drone_3d.tscn") as PackedScene
+	if drone_scene == null:
+		return
+	var tmp := drone_scene.instantiate()
+	if _shared_beacon_mat == null:
+		var beacon := tmp.get_node_or_null("Visual/Beacon") as MeshInstance3D
+		if beacon and beacon.material_override is StandardMaterial3D:
+			_shared_beacon_mat = (beacon.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	var model := tmp.get_node_or_null("Visual/Model")
+	if model and _palette_mats.is_empty():
+		_cache_model_materials(model)
+	tmp.free()
+
+
+static func _cache_model_materials(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		var source_mesh := mesh_instance.mesh
+		if source_mesh:
+			for surface in source_mesh.get_surface_count():
+				_get_cached_surface_material(mesh_instance, surface)
+	for child in node.get_children():
+		_cache_model_materials(child)
+
+
+static func _get_cached_surface_material(mesh_instance: MeshInstance3D, surface: int) -> Material:
+	var cached: Material = _palette_mats.get(surface, null)
+	if cached != null:
+		return cached
+	var source := mesh_instance.get_active_material(surface)
+	var mat := source.duplicate() as StandardMaterial3D if source is StandardMaterial3D else StandardMaterial3D.new()
+	mat.albedo_texture = _PALETTE
+	mat.albedo_color = Color.WHITE
+	_palette_mats[surface] = mat
+	return mat
+
+
+static func add_prewarm_nodes(parent: Node3D) -> void:
+	ensure_shared_resources()
+	var quad := BoxMesh.new()
+	quad.size = Vector3.ONE
+	for key: Variant in _palette_mats.keys():
+		var mat: Material = _palette_mats[key]
+		if mat:
+			var mi := MeshInstance3D.new()
+			mi.mesh = quad
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(mi)
+	if _shared_beacon_mat:
+		var bmi := MeshInstance3D.new()
+		bmi.mesh = quad
+		bmi.material_override = _shared_beacon_mat
+		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(bmi)

@@ -42,12 +42,12 @@ func disable_hit_detection() -> void:
 		shape.set_deferred("disabled", true)
 
 
-func crossing_speed(scale: float) -> float:
+func crossing_speed(speed_scale: float) -> float:
 	var cam := get_viewport().get_camera_3d()
 	var distance := absf(lane_z)
 	if cam != null:
 		distance = absf(lane_z - cam.global_position.z)
-	return maxf(distance, 8.0) * scale
+	return maxf(distance, 8.0) * speed_scale
 
 
 func past_exit(velocity_x: float) -> bool:

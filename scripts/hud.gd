@@ -12,7 +12,12 @@ const HINT_TEXT := "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 @onready var _reload_prompt_label: Label = $ReloadPromptLabel
 @onready var _hint_label: Label = $HintLabel
 @onready var _popup_layer: Control = $PopupLayer
-@onready var _pause_label: Label = $PauseLabel
+@onready var _pause_overlay: ColorRect = $PauseOverlay
+@onready var _pause_card: PanelContainer = $PauseOverlay/PauseCard
+@onready var _pause_label: Label = $PauseOverlay/PauseCard/VBox/PauseLabel
+@onready var _pause_hint: Label = $PauseOverlay/PauseCard/VBox/PauseHint
+@onready var _resume_button: Button = $PauseOverlay/PauseCard/VBox/PauseButtons/ResumeButton
+@onready var _pause_menu_button: Button = $PauseOverlay/PauseCard/VBox/PauseButtons/PauseMainMenuButton
 @onready var _countdown_label: Label = $CountdownLabel
 @onready var _summary_overlay: ColorRect = $SummaryOverlay
 @onready var _summary_card: PanelContainer = $SummaryOverlay/Card
@@ -24,13 +29,21 @@ const HINT_TEXT := "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 @onready var _accuracy_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/AccuracyValue
 @onready var _targets_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/TargetsValue
 @onready var _best_combo_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/BestComboValue
-@onready var _play_again_button: Button = $SummaryOverlay/Card/VBox/PlayAgainButton
+@onready var _high_score_box: VBoxContainer = $SummaryOverlay/Card/VBox/HighScoreBox
+@onready var _new_record_label: Label = $SummaryOverlay/Card/VBox/HighScoreBox/NewRecordLabel
+@onready var _record_row: HBoxContainer = $SummaryOverlay/Card/VBox/HighScoreBox/RecordRow
+@onready var _initials_edit: LineEdit = $SummaryOverlay/Card/VBox/HighScoreBox/RecordRow/InitialsEdit
+@onready var _save_score_button: Button = $SummaryOverlay/Card/VBox/HighScoreBox/RecordRow/SaveScoreButton
+@onready var _record_saved_label: Label = $SummaryOverlay/Card/VBox/HighScoreBox/RecordSavedLabel
+@onready var _play_again_button: Button = $SummaryOverlay/Card/VBox/ActionRow/PlayAgainButton
+@onready var _summary_menu_button: Button = $SummaryOverlay/Card/VBox/ActionRow/SummaryMainMenuButton
 
 var _ammo: int = 3
 var _magazine: int = 3
 var _reloading: bool = false
 var _dry_fired: bool = false
 var _hud_ready: bool = false
+var _score_saved_this_round: bool = false
 var _last_urgent_second: int = 11
 var _score_tween: Tween
 var _combo_tween: Tween
@@ -48,7 +61,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in get_children():
-		if child is Control and child != _summary_overlay:
+		if child is Control and child != _summary_overlay and child != _pause_overlay:
 			(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_style(_score_label, 32, Color(0.96, 0.94, 0.86))
 	_style(_combo_label, 24, Color(1.0, 0.85, 0.30))
@@ -57,16 +70,24 @@ func _ready() -> void:
 	_style(_ammo_label, 28, Color(0.62, 0.95, 0.72))
 	_style(_reload_prompt_label, 26, Color(1.0, 0.32, 0.26))
 	_style(_hint_label, 16, Color(1, 1, 1, 0.55))
-	_style(_pause_label, 54, Color(0.97, 0.96, 0.92))
+	_style(_pause_label, 48, Color(1.0, 0.92, 0.62), 8)
+	_style(_pause_hint, 16, Color(0.76, 0.83, 0.90), 4)
 	_style(_countdown_label, 96, Color(1.0, 0.94, 0.72), 10)
+	_style_pause_menu()
 	_style_summary()
 	_hint_label.text = HINT_TEXT
 	_combo_label.visible = false
 	_reload_prompt_label.visible = false
-	_pause_label.visible = false
+	_pause_overlay.visible = false
 	_countdown_label.visible = false
 	_summary_overlay.visible = false
+	_resume_button.pressed.connect(_on_resume_pressed)
+	_pause_menu_button.pressed.connect(_on_main_menu_pressed)
 	_play_again_button.pressed.connect(_on_play_again_pressed)
+	_summary_menu_button.pressed.connect(_on_main_menu_pressed)
+	_initials_edit.text_changed.connect(_on_initials_changed)
+	_initials_edit.text_submitted.connect(func(_new_text: String) -> void: _on_save_score_pressed())
+	_save_score_button.pressed.connect(_on_save_score_pressed)
 
 	GameManager.score_changed.connect(_on_score)
 	GameManager.combo_changed.connect(_on_combo)
@@ -229,9 +250,10 @@ func _show_summary() -> void:
 	if _countdown_tween != null and _countdown_tween.is_valid():
 		_countdown_tween.kill()
 	_countdown_label.visible = false
-	_pause_label.visible = false
+	_pause_overlay.visible = false
 	_clear_reload_prompt()
 	_stop_ammo_flash()
+	_score_saved_this_round = false
 
 	var cleared := GameManager.is_target_cleared()
 	if cleared:
@@ -256,9 +278,18 @@ func _show_summary() -> void:
 	_targets_value.text = str(GameManager.targets_destroyed)
 	_best_combo_value.text = "x%d" % GameManager.max_combo
 
+	var qualifies_top5 := HighScoreManager.qualifies(GameManager.score)
+	_high_score_box.visible = qualifies_top5
+	if qualifies_top5:
+		_record_row.visible = true
+		_record_saved_label.visible = false
+		_initials_edit.text = "AAA"
+		_initials_edit.editable = true
+		_save_score_button.disabled = false
+
 	_summary_overlay.visible = true
 	_summary_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	var card_size := _summary_card.size if _summary_card.size.x > 0.0 else Vector2(480.0, 440.0)
+	var card_size := _summary_card.size if _summary_card.size.x > 0.0 else Vector2(530.0, 570.0)
 	_summary_card.pivot_offset = card_size * 0.5
 	_summary_card.scale = Vector2(0.90, 0.90)
 	if _summary_tween != null and _summary_tween.is_valid():
@@ -266,11 +297,52 @@ func _show_summary() -> void:
 	_summary_tween = create_tween().set_parallel(true)
 	_summary_tween.tween_property(_summary_overlay, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_summary_tween.tween_property(_summary_card, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_play_again_button.grab_focus()
+	if qualifies_top5:
+		_initials_edit.grab_focus()
+		_initials_edit.select_all()
+	else:
+		_play_again_button.grab_focus()
 
 
 func _on_play_again_pressed() -> void:
 	GameManager.restart_round()
+
+
+func _on_resume_pressed() -> void:
+	GameManager.set_paused(false)
+
+
+func _on_main_menu_pressed() -> void:
+	GameManager.return_to_main_menu()
+
+
+func _on_initials_changed(new_text: String) -> void:
+	var clean := ""
+	var upper := new_text.to_upper()
+	for i in upper.length():
+		var code := upper.unicode_at(i)
+		if (code >= 65 and code <= 90) or (code >= 48 and code <= 57):
+			clean += upper.substr(i, 1)
+			if clean.length() >= 3:
+				break
+	if clean != new_text:
+		var caret := _initials_edit.caret_column
+		_initials_edit.text = clean
+		_initials_edit.caret_column = mini(caret, clean.length())
+
+
+func _on_save_score_pressed() -> void:
+	if _score_saved_this_round:
+		return
+	_score_saved_this_round = true
+	var clean_initials := HighScoreManager.sanitize_initials(_initials_edit.text)
+	var rank := HighScoreManager.add_score(clean_initials, GameManager.score)
+	_initials_edit.editable = false
+	_save_score_button.disabled = true
+	_record_row.visible = false
+	_record_saved_label.visible = true
+	_record_saved_label.text = "RANK #%d SAVED!  (%s)" % [maxi(rank, 1), clean_initials]
+	_play_again_button.grab_focus()
 
 
 func _on_round_restarted() -> void:
@@ -367,7 +439,11 @@ func _stop_ammo_flash() -> void:
 
 
 func _on_pause(is_paused: bool) -> void:
-	_pause_label.visible = is_paused
+	_pause_overlay.visible = is_paused
+	if is_paused and _resume_button:
+		_resume_button.grab_focus()
+	elif _resume_button:
+		_resume_button.release_focus()
 
 
 func _refresh_ammo() -> void:
@@ -386,11 +462,26 @@ func _refresh_ammo() -> void:
 	_hint_label.add_theme_color_override("font_color", hint_color)
 
 
-func _style(label: Label, size: int, color: Color, outline: int = 6) -> void:
-	label.add_theme_font_size_override("font_size", size)
+func _style(label: Label, font_size: int, color: Color, outline: int = 6) -> void:
+	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", outline)
 	label.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.9))
+
+
+func _style_pause_menu() -> void:
+	var pause_style := StyleBoxFlat.new()
+	pause_style.bg_color = Color(0.06, 0.09, 0.14, 0.94)
+	pause_style.border_color = Color(0.96, 0.72, 0.24, 0.88)
+	pause_style.set_border_width_all(2)
+	pause_style.set_corner_radius_all(14)
+	pause_style.content_margin_left = 28
+	pause_style.content_margin_right = 28
+	pause_style.content_margin_top = 24
+	pause_style.content_margin_bottom = 24
+	_pause_card.add_theme_stylebox_override("panel", pause_style)
+	_style_button(_resume_button, true)
+	_style_button(_pause_menu_button, false)
 
 
 func _style_summary() -> void:
@@ -399,14 +490,16 @@ func _style_summary() -> void:
 	card_style.border_color = Color(0.36, 0.92, 0.52, 0.9)
 	card_style.set_border_width_all(2)
 	card_style.set_corner_radius_all(14)
-	card_style.set_content_margin_all(28)
-	card_style.content_margin_left = 34
-	card_style.content_margin_right = 34
+	card_style.set_content_margin_all(26)
+	card_style.content_margin_left = 32
+	card_style.content_margin_right = 32
 	_summary_card_style = card_style
 	_summary_card.add_theme_stylebox_override("panel", card_style)
 
 	_style(_banner_label, 40, Color(0.42, 0.98, 0.56), 8)
 	_style(_sub_banner_label, 17, Color(0.76, 0.83, 0.90), 4)
+	_style(_new_record_label, 20, Color(1.0, 0.86, 0.28), 5)
+	_style(_record_saved_label, 19, Color(0.45, 0.98, 0.58), 5)
 
 	for child in _stats_grid.get_children():
 		if child is Label:
@@ -416,31 +509,52 @@ func _style_summary() -> void:
 			else:
 				_style(label, 22, Color(0.98, 0.96, 0.88), 5)
 
-	_play_again_button.add_theme_font_size_override("font_size", 22)
-	_play_again_button.add_theme_color_override("font_color", Color(0.98, 0.97, 0.92))
-	_play_again_button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
-	_play_again_button.add_theme_color_override("font_pressed_color", Color(0.90, 0.96, 0.90))
-	_play_again_button.add_theme_constant_override("outline_size", 4)
-	_play_again_button.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.04, 0.9))
-	_play_again_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_initials_edit.add_theme_font_size_override("font_size", 24)
+	_initials_edit.add_theme_color_override("font_color", Color(1.0, 0.92, 0.54))
+	var edit_bg := StyleBoxFlat.new()
+	edit_bg.bg_color = Color(0.04, 0.06, 0.10, 0.92)
+	edit_bg.border_color = Color(0.96, 0.72, 0.24, 0.9)
+	edit_bg.set_border_width_all(2)
+	edit_bg.set_corner_radius_all(8)
+	_initials_edit.add_theme_stylebox_override("normal", edit_bg)
+	_initials_edit.add_theme_stylebox_override("focus", edit_bg)
+
+	_style_button(_save_score_button, false)
+	_style_button(_play_again_button, true)
+	_style_button(_summary_menu_button, false)
+
+
+func _style_button(btn: Button, primary_green: bool) -> void:
+	btn.add_theme_font_size_override("font_size", 20)
+	btn.add_theme_color_override("font_color", Color(0.98, 0.97, 0.92))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0) if primary_green else Color(1.0, 0.92, 0.54))
+	btn.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 1.0) if primary_green else Color(1.0, 0.92, 0.54))
+	btn.add_theme_color_override("font_pressed_color", Color(0.92, 0.96, 0.90))
+	btn.add_theme_constant_override("outline_size", 4)
+	btn.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.04, 0.9))
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.18, 0.52, 0.30)
-	normal.border_color = Color(0.45, 0.95, 0.58)
+	if primary_green:
+		normal.bg_color = Color(0.18, 0.52, 0.30)
+		normal.border_color = Color(0.45, 0.95, 0.58)
+	else:
+		normal.bg_color = Color(0.10, 0.14, 0.21)
+		normal.border_color = Color(0.94, 0.72, 0.26, 0.85)
 	normal.set_border_width_all(2)
 	normal.set_corner_radius_all(10)
 
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.24, 0.64, 0.38)
-	hover.border_color = Color(0.65, 1.0, 0.74)
+	hover.bg_color = Color(0.24, 0.64, 0.38) if primary_green else Color(0.25, 0.19, 0.07)
+	hover.border_color = Color(0.65, 1.0, 0.74) if primary_green else Color(1.0, 0.82, 0.34)
 
 	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.14, 0.40, 0.24)
+	pressed.bg_color = Color(0.14, 0.40, 0.24) if primary_green else Color(0.18, 0.13, 0.04)
 
-	_play_again_button.add_theme_stylebox_override("normal", normal)
-	_play_again_button.add_theme_stylebox_override("hover", hover)
-	_play_again_button.add_theme_stylebox_override("focus", hover)
-	_play_again_button.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("focus", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
 
 
 func _punch(label: Label, is_score: bool) -> void:

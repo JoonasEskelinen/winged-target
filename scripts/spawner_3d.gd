@@ -14,6 +14,7 @@ const _BACK_LANE_ALTITUDE := Vector2(5.5, 9.5)
 const _DRONE_OPEN_ALTITUDE := Vector2(4.0, 7.5)
 const _DRONE_BACK_ALTITUDE := Vector2(6.2, 9.5)
 const _FOREST_LINE_Z := -24.0
+const _EXPLOSION_SCRIPT := preload("res://scripts/explosion_vfx.gd")
 
 var _wait: float = 0.35
 var _quiet_spawns: int = 2
@@ -101,3 +102,9 @@ func _on_round_restarted() -> void:
 	_wait = 0.35
 	_quiet_spawns = 2
 	_drone_lane_index = 0
+
+
+func prewarm_vfx(parent: Node3D) -> void:
+	Duck3D.add_prewarm_nodes(parent)
+	Drone3D.add_prewarm_nodes(parent)
+	_EXPLOSION_SCRIPT.add_prewarm_nodes(parent)

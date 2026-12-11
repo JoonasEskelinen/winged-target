@@ -94,8 +94,20 @@ const _FRAME_TREES: Array[Vector3] = [
 		wind_sway_speed = maxf(value, 0.1)
 		_queue_rebuild()
 
+const _COL_SILT := Color(0.2196, 0.2902, 0.2588)
+const _COL_WET_SHORE := Color(0.4314, 0.3647, 0.2784)
+const _COL_SAND := Color(0.7216, 0.6510, 0.4941)
+const _COL_BANK_GRASS := Color(0.2275, 0.3922, 0.1647)
+const _COL_MEADOW := Color(0.2431, 0.4118, 0.1725)
+const _COL_SUNLIT_GRASS := Color(0.3176, 0.4667, 0.2000)
+const _COL_MOSS_SHADE := Color(0.1843, 0.3294, 0.1451)
+const _COL_WARM_EARTH := Color(0.3569, 0.3373, 0.2118)
+
 static var _foliage_shader: Shader
 static var _water_shader: Shader
+static var _pier_cached: bool = false
+static var _pier_p0_2d: Vector2 = Vector2.ZERO
+static var _pier_p1_2d: Vector2 = Vector2.ZERO
 
 var _rebuild_queued: bool = false
 var _decoys: Array[Dictionary] = []
@@ -221,10 +233,10 @@ func _rebuild() -> void:
 	var leaves_green: Array[Transform3D] = []
 	var leaves_gold: Array[Transform3D] = []
 	var leaves_russet: Array[Transform3D] = []
-	var tree_spots: Array[Vector2] = []
+	var tree_grid: Dictionary = {}
 
 	for _i in tree_count:
-		var spot := _sample_tree_spot(rng, tree_spots)
+		var spot := _sample_tree_spot(rng, tree_grid)
 		if not spot.is_finite():
 			continue
 		var s := rng.randf_range(minf(tree_scale_range.x, tree_scale_range.y), maxf(tree_scale_range.x, tree_scale_range.y))
@@ -338,7 +350,7 @@ func _rebuild() -> void:
 	_add_instances("WildflowersYellow", _wildflower_mesh(reed_mat, yellow_petal_mat), yellow_flowers, false)
 	_add_instances("WildflowersWhite", _wildflower_mesh(reed_mat, white_petal_mat), white_flowers, false)
 	_add_instances("Reeds", _reed_mesh(reed_mat, cattail_mat), reeds, false)
-	_add_instances("ShoreRocks", _shore_rock_mesh(rock_mat), shore_rocks, true)
+	_add_instances("ShoreRocks", _shore_rock_mesh(rock_mat), shore_rocks, false)
 	_add_instances("ShorePebbles", _pebble_mesh(pebble_mat), shore_pebbles, false)
 	_add_instances("LilyPads", _lily_pad_mesh(lily_mat), lily_pads, false)
 
@@ -393,10 +405,14 @@ static func _pier_endpoints() -> Array[Vector3]:
 
 
 static func _near_pier(pos: Vector2, margin: float) -> bool:
-	var pts: Array[Vector3] = _pier_endpoints()
-	var p0: Vector3 = pts[0]
-	var p1: Vector3 = pts[1]
-	return _dist_to_segment_2d(pos, Vector2(p0.x, p0.z), Vector2(p1.x, p1.z)) < (_PIER_WIDTH * 0.5 + margin)
+	if not _pier_cached:
+		var pts: Array[Vector3] = _pier_endpoints()
+		var p0: Vector3 = pts[0]
+		var p1: Vector3 = pts[1]
+		_pier_p0_2d = Vector2(p0.x, p0.z)
+		_pier_p1_2d = Vector2(p1.x, p1.z)
+		_pier_cached = true
+	return _dist_to_segment_2d(pos, _pier_p0_2d, _pier_p1_2d) < (_PIER_WIDTH * 0.5 + margin)
 
 
 static func terrain_height_at(x: float, z: float) -> float:
@@ -468,7 +484,7 @@ func _is_dry_meadow(pos: Vector2) -> bool:
 	return _pond_norm_dist(pos) >= 1.16
 
 
-func _sample_tree_spot(rng: RandomNumberGenerator, occupied: Array[Vector2]) -> Vector3:
+func _sample_tree_spot(rng: RandomNumberGenerator, occupied_grid: Dictionary) -> Vector3:
 	for _attempt in 24:
 		var cand := Vector2(
 			rng.randf_range(-valley_half_width, valley_half_width),
@@ -476,13 +492,30 @@ func _sample_tree_spot(rng: RandomNumberGenerator, occupied: Array[Vector2]) -> 
 		)
 		if not _inside_valley_ring(cand) or _in_clearing_corridor(cand):
 			continue
+		var cx := floori(cand.x * 0.25)
+		var cz := floori(cand.y * 0.25)
 		var clear := true
-		for other in occupied:
-			if other.distance_to(cand) < 3.4:
-				clear = false
+		for dz in range(-1, 2):
+			if not clear:
 				break
+			for dx in range(-1, 2):
+				var key := Vector2i(cx + dx, cz + dz)
+				if not occupied_grid.has(key):
+					continue
+				var cell_list: Array = occupied_grid[key]
+				for other_var: Variant in cell_list:
+					var other: Vector2 = other_var as Vector2
+					if other.distance_squared_to(cand) < 11.56:
+						clear = false
+						break
+				if not clear:
+					break
 		if clear:
-			occupied.append(cand)
+			var cell := Vector2i(cx, cz)
+			if not occupied_grid.has(cell):
+				occupied_grid[cell] = []
+			var bucket: Array = occupied_grid[cell]
+			bucket.append(cand)
 			var y := terrain_height_at(cand.x, cand.y) - 0.14
 			return Vector3(cand.x, y, cand.y)
 	return Vector3.INF
@@ -609,6 +642,8 @@ func _build_terrain() -> void:
 	var nz := zs.size()
 	var grid: Array[Vector3] = []
 	grid.resize(nx * nz)
+	var grid_colors := PackedColorArray()
+	grid_colors.resize(nx * nz)
 
 	for iz in nz:
 		var bz: float = zs[iz]
@@ -623,23 +658,26 @@ func _build_terrain() -> void:
 				jz = cos(bx * 0.83 - bz * 1.49) * 0.25
 			var vx := bx + jx
 			var vz := bz + jz
-			grid[iz * nx + ix] = Vector3(vx, terrain_height_at(vx, vz), vz)
+			var idx := iz * nx + ix
+			var vpos := Vector3(vx, terrain_height_at(vx, vz), vz)
+			grid[idx] = vpos
+			grid_colors[idx] = _terrain_base_color(vpos)
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	for iz in nz - 1:
 		for ix in nx - 1:
-			var p00: Vector3 = grid[iz * nx + ix]
-			var p10: Vector3 = grid[iz * nx + (ix + 1)]
-			var p01: Vector3 = grid[(iz + 1) * nx + ix]
-			var p11: Vector3 = grid[(iz + 1) * nx + (ix + 1)]
+			var i00 := iz * nx + ix
+			var i10 := i00 + 1
+			var i01 := (iz + 1) * nx + ix
+			var i11 := i01 + 1
 			if (ix + iz) % 2 == 0:
-				_emit_terrain_tri(st, p00, p10, p11)
-				_emit_terrain_tri(st, p00, p11, p01)
+				_emit_terrain_tri(st, grid[i00], grid[i10], grid[i11], grid_colors[i00], grid_colors[i10], grid_colors[i11])
+				_emit_terrain_tri(st, grid[i00], grid[i11], grid[i01], grid_colors[i00], grid_colors[i11], grid_colors[i01])
 			else:
-				_emit_terrain_tri(st, p00, p10, p01)
-				_emit_terrain_tri(st, p10, p11, p01)
+				_emit_terrain_tri(st, grid[i00], grid[i10], grid[i01], grid_colors[i00], grid_colors[i10], grid_colors[i01])
+				_emit_terrain_tri(st, grid[i10], grid[i11], grid[i01], grid_colors[i10], grid_colors[i11], grid_colors[i01])
 
 	var mesh := st.commit()
 	var mat := StandardMaterial3D.new()
@@ -668,49 +706,45 @@ func _build_terrain() -> void:
 	terrain.add_child(body)
 
 
-func _emit_terrain_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+func _emit_terrain_tri(
+	st: SurfaceTool,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	ca: Color,
+	cb: Color,
+	cc: Color
+) -> void:
 	var centroid := (a + b + c) / 3.0
 	var jitter := 0.028 * sin(centroid.x * 0.71 + centroid.z * 1.13)
-	var ca := _terrain_vertex_color(a, jitter)
-	var cb := _terrain_vertex_color(b, jitter)
-	var cc := _terrain_vertex_color(c, jitter)
-	_emit_colored_tri(st, a, b, c, ca, cb, cc)
+	_emit_colored_tri(st, a, b, c, _apply_facet_jitter(ca, jitter), _apply_facet_jitter(cb, jitter), _apply_facet_jitter(cc, jitter))
 
 
-func _terrain_vertex_color(v: Vector3, facet_jitter: float) -> Color:
-	var d := _pond_norm_dist(Vector2(v.x, v.z))
-	var silt := Color.html("#384a42")
-	var wet_shore := Color.html("#6e5d47")
-	var sand := Color.html("#b8a67e")
-	var bank_grass := Color.html("#3a642a")
-	var meadow := Color.html("#3e692c")
-	var sunlit_grass := Color.html("#517733")
-	var moss_shade := Color.html("#2f5425")
-	var warm_earth := Color.html("#5b5636")
-
-	var col: Color
-	if d < 0.88:
-		col = silt
-	elif d < 1.01:
-		col = silt.lerp(wet_shore, smoothstep(0.88, 1.01, d))
-	elif d < 1.14:
-		col = wet_shore.lerp(sand, smoothstep(1.01, 1.14, d))
-	elif d < 1.32:
-		col = sand.lerp(bank_grass, smoothstep(1.14, 1.32, d))
-	else:
-		var sun_wave := 0.5 + 0.5 * sin(v.x * 0.085 + 0.7) * cos(v.z * 0.092 - 0.5)
-		var forest_blend := smoothstep(26.0, 74.0, maxf(absf(v.x), absf(v.z + 25.0) * 0.75))
-		var base := bank_grass.lerp(meadow, smoothstep(1.32, 1.65, d))
-		base = base.lerp(sunlit_grass, sun_wave * 0.55)
-		base = base.lerp(moss_shade, forest_blend * 0.52)
-		var soil_patch := smoothstep(0.55, 0.92, sin(v.x * 0.14 - 0.9) * sin(v.z * 0.12 + 0.4))
-		col = base.lerp(warm_earth, soil_patch * 0.28 * forest_blend)
-
+func _apply_facet_jitter(col: Color, facet_jitter: float) -> Color:
 	return Color(
 		clampf(col.r + facet_jitter, 0.0, 1.0),
 		clampf(col.g + facet_jitter * 1.05, 0.0, 1.0),
 		clampf(col.b + facet_jitter * 0.7, 0.0, 1.0)
 	)
+
+
+func _terrain_base_color(v: Vector3) -> Color:
+	var d := _pond_norm_dist(Vector2(v.x, v.z))
+	if d < 0.88:
+		return _COL_SILT
+	if d < 1.01:
+		return _COL_SILT.lerp(_COL_WET_SHORE, smoothstep(0.88, 1.01, d))
+	if d < 1.14:
+		return _COL_WET_SHORE.lerp(_COL_SAND, smoothstep(1.01, 1.14, d))
+	if d < 1.32:
+		return _COL_SAND.lerp(_COL_BANK_GRASS, smoothstep(1.14, 1.32, d))
+	var sun_wave := 0.5 + 0.5 * sin(v.x * 0.085 + 0.7) * cos(v.z * 0.092 - 0.5)
+	var forest_blend := smoothstep(26.0, 74.0, maxf(absf(v.x), absf(v.z + 25.0) * 0.75))
+	var base := _COL_BANK_GRASS.lerp(_COL_MEADOW, smoothstep(1.32, 1.65, d))
+	base = base.lerp(_COL_SUNLIT_GRASS, sun_wave * 0.55)
+	base = base.lerp(_COL_MOSS_SHADE, forest_blend * 0.52)
+	var soil_patch := smoothstep(0.55, 0.92, sin(v.x * 0.14 - 0.9) * sin(v.z * 0.12 + 0.4))
+	return base.lerp(_COL_WARM_EARTH, soil_patch * 0.28 * forest_blend)
 
 
 func _build_perimeter_hills() -> void:
@@ -911,8 +945,8 @@ func _build_wooden_pier() -> void:
 	rope_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bollard_x := _PIER_WIDTH * 0.44
 	var bollard_z := total_len - 0.25
-	for wrap in 2:
-		_append_cylinder(rope_st, 0.115, 0.115, 0.038, 8, _lift_at(Vector3(bollard_x, deck_y + 0.10 + float(wrap) * 0.042, bollard_z)))
+	for wrap_idx in 2:
+		_append_cylinder(rope_st, 0.115, 0.115, 0.038, 8, _lift_at(Vector3(bollard_x, deck_y + 0.10 + float(wrap_idx) * 0.042, bollard_z)))
 	_append_cylinder(rope_st, 0.18, 0.16, 0.05, 8, _lift_at(Vector3(_PIER_WIDTH * 0.22, deck_y + 0.052, total_len - 0.55)))
 	rope_st.commit(mesh)
 
@@ -1173,8 +1207,8 @@ func _placed(
 	extra_scale: Vector3 = Vector3.ONE,
 	tilt: Vector2 = Vector2.ZERO
 ) -> Transform3D:
-	var basis := Basis.from_euler(Vector3(tilt.x, yaw, tilt.y)).scaled(extra_scale * uniform)
-	return Transform3D(basis, spot)
+	var xform_basis := Basis.from_euler(Vector3(tilt.x, yaw, tilt.y)).scaled(extra_scale * uniform)
+	return Transform3D(xform_basis, spot)
 
 
 func _add_instances(node_name: String, mesh: ArrayMesh, xforms: Array[Transform3D], cast_shadows: bool) -> void:
@@ -1184,8 +1218,26 @@ func _add_instances(node_name: String, mesh: ArrayMesh, xforms: Array[Transform3
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh
 	multi.instance_count = xforms.size()
-	for index in xforms.size():
-		multi.set_instance_transform(index, xforms[index])
+	var buf := PackedFloat32Array()
+	buf.resize(xforms.size() * 12)
+	var offset_idx := 0
+	for xf in xforms:
+		var b := xf.basis
+		var o := xf.origin
+		buf[offset_idx] = b.x.x
+		buf[offset_idx + 1] = b.y.x
+		buf[offset_idx + 2] = b.z.x
+		buf[offset_idx + 3] = o.x
+		buf[offset_idx + 4] = b.x.y
+		buf[offset_idx + 5] = b.y.y
+		buf[offset_idx + 6] = b.z.y
+		buf[offset_idx + 7] = o.y
+		buf[offset_idx + 8] = b.x.z
+		buf[offset_idx + 9] = b.y.z
+		buf[offset_idx + 10] = b.z.z
+		buf[offset_idx + 11] = o.z
+		offset_idx += 12
+	multi.buffer = buf
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
 	instance.multimesh = multi

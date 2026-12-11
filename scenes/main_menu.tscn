@@ -1,0 +1,295 @@
+[gd_scene format=3 uid="uid://d3w7m2kx4p9qa"]
+
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_menu"]
+[ext_resource type="Texture2D" path="res://assets/main_menu_bg.png" id="2_bg"]
+
+[sub_resource type="Gradient" id="Gradient_bottom_fade"]
+offsets = PackedFloat32Array(0, 0.45, 1)
+colors = PackedColorArray(0, 0, 0, 0, 0, 0, 0, 0.18, 0, 0, 0, 0.48)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bottom_fade"]
+gradient = SubResource("Gradient_bottom_fade")
+width = 8
+height = 256
+fill_from = Vector2(0.5, 0)
+fill_to = Vector2(0.5, 1)
+
+[node name="MainMenu" type="Control" unique_id=201122001]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="Background" type="TextureRect" parent="." unique_id=201122002]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="BottomFade" type="TextureRect" parent="." unique_id=201122004]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 0.72
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_bottom_fade")
+expand_mode = 1
+
+[node name="ArchedTitle" type="Control" parent="." unique_id=201122005]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -460.0
+offset_top = 22.0
+offset_right = 460.0
+offset_bottom = 162.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="MenuVBox" type="VBoxContainer" parent="." unique_id=201122011]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -220.0
+offset_right = 220.0
+offset_bottom = -28.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 7
+alignment = 2
+
+[node name="NewGameButton" type="Button" parent="MenuVBox" unique_id=201122012]
+custom_minimum_size = Vector2(360, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "New Game"
+flat = true
+
+[node name="KeyboardsButton" type="Button" parent="MenuVBox" unique_id=201122013]
+custom_minimum_size = Vector2(360, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Keyboards"
+flat = true
+
+[node name="Top5Button" type="Button" parent="MenuVBox" unique_id=201122014]
+custom_minimum_size = Vector2(360, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Top-5"
+flat = true
+
+[node name="QuitGameButton" type="Button" parent="MenuVBox" unique_id=201122015]
+custom_minimum_size = Vector2(360, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Quit Game"
+flat = true
+
+[node name="ControlsOverlay" type="ColorRect" parent="." unique_id=201122018]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.07, 0.74)
+
+[node name="Card" type="PanelContainer" parent="ControlsOverlay" unique_id=201122019]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -205.0
+offset_right = 260.0
+offset_bottom = 205.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="ControlsOverlay/Card" unique_id=201122020]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="ControlsOverlay/Card/VBox" unique_id=201122021]
+layout_mode = 2
+mouse_filter = 2
+text = "CONTROLS"
+horizontal_alignment = 1
+
+[node name="Divider" type="ColorRect" parent="ControlsOverlay/Card/VBox" unique_id=201122022]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.96, 0.72, 0.24, 0.45)
+
+[node name="ControlsGrid" type="GridContainer" parent="ControlsOverlay/Card/VBox" unique_id=201122023]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 12
+columns = 2
+
+[node name="KeyMouse" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122024]
+custom_minimum_size = Vector2(146, 0)
+layout_mode = 2
+mouse_filter = 2
+text = "Mouse"
+
+[node name="DescMouse" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122025]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "Look & Aim"
+horizontal_alignment = 2
+
+[node name="KeyLmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122026]
+custom_minimum_size = Vector2(146, 0)
+layout_mode = 2
+mouse_filter = 2
+text = "LMB"
+
+[node name="DescLmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122027]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "Shoot"
+horizontal_alignment = 2
+
+[node name="KeyRmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122028]
+custom_minimum_size = Vector2(146, 0)
+layout_mode = 2
+mouse_filter = 2
+text = "RMB (Hold)"
+
+[node name="DescRmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122029]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "Aim Down Sights"
+horizontal_alignment = 2
+
+[node name="KeyReload" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122030]
+custom_minimum_size = Vector2(146, 0)
+layout_mode = 2
+mouse_filter = 2
+text = "R"
+
+[node name="DescReload" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122031]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "Reload Shotgun"
+horizontal_alignment = 2
+
+[node name="KeyEsc" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122032]
+custom_minimum_size = Vector2(146, 0)
+layout_mode = 2
+mouse_filter = 2
+text = "Esc"
+
+[node name="DescEsc" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122033]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "Pause"
+horizontal_alignment = 2
+
+[node name="Spacer" type="Control" parent="ControlsOverlay/Card/VBox" unique_id=201122034]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ControlsBackButton" type="Button" parent="ControlsOverlay/Card/VBox" unique_id=201122035]
+custom_minimum_size = Vector2(190, 48)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[node name="Top5Overlay" type="ColorRect" parent="." unique_id=201122036]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.07, 0.74)
+
+[node name="Card" type="PanelContainer" parent="Top5Overlay" unique_id=201122037]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -265.0
+offset_top = -230.0
+offset_right = 265.0
+offset_bottom = 230.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="Top5Overlay/Card" unique_id=201122038]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="Top5Overlay/Card/VBox" unique_id=201122039]
+layout_mode = 2
+mouse_filter = 2
+text = "TOP-5 HALL OF FAME"
+horizontal_alignment = 1
+
+[node name="SubTitleLabel" type="Label" parent="Top5Overlay/Card/VBox" unique_id=201122040]
+layout_mode = 2
+mouse_filter = 2
+text = "HIGHEST 60s ARCADE SCORES"
+horizontal_alignment = 1
+
+[node name="Divider" type="ColorRect" parent="Top5Overlay/Card/VBox" unique_id=201122041]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.96, 0.72, 0.24, 0.45)
+
+[node name="EntriesVBox" type="VBoxContainer" parent="Top5Overlay/Card/VBox" unique_id=201122042]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Spacer" type="Control" parent="Top5Overlay/Card/VBox" unique_id=201122043]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Top5BackButton" type="Button" parent="Top5Overlay/Card/VBox" unique_id=201122044]
+custom_minimum_size = Vector2(190, 48)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[node name="UiPlayer" type="AudioStreamPlayer" parent="." unique_id=201122045]

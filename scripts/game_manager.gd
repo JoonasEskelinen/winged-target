@@ -23,6 +23,8 @@ const TARGET_LAYER: int = 2
 const MAGAZINE_SIZE: int = 3
 const MAX_COMBO: int = 5
 const COUNTDOWN_DURATION: float = 3.0
+const GAME_SCENE_PATH := "res://scenes/main.tscn"
+const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 
 @export var round_duration: float = 60.0
 @export var target_score: int = 1500
@@ -39,9 +41,11 @@ var targets_destroyed: int = 0
 var ammo: int = MAGAZINE_SIZE
 var reloading: bool = false
 var paused: bool = false
+var in_menu: bool = false
 
 var _last_countdown_beat: int = 3
 var _target_cleared: bool = false
+var _vfx_prewarmed: bool = false
 
 
 func _ready() -> void:
@@ -52,10 +56,11 @@ func _ready() -> void:
 	_last_countdown_beat = 3
 	_target_cleared = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_schedule_vfx_prewarm()
 
 
 func _process(delta: float) -> void:
-	if paused:
+	if in_menu or paused:
 		return
 	if state == RoundState.COUNTDOWN:
 		countdown_left = maxf(countdown_left - delta, 0.0)
@@ -76,15 +81,40 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("ui_cancel"):
+	if in_menu or not event.is_action_pressed("ui_cancel"):
 		return
 	if state != RoundState.PLAYING:
 		return
-	paused = not paused
+	set_paused(not paused)
+	get_viewport().set_input_as_handled()
+
+
+func set_paused(value: bool) -> void:
+	if in_menu or state != RoundState.PLAYING or paused == value:
+		return
+	paused = value
 	get_tree().paused = paused
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 	pause_changed.emit(paused)
-	get_viewport().set_input_as_handled()
+
+
+func enter_main_menu() -> void:
+	in_menu = true
+	paused = false
+	get_tree().paused = false
+	reloading = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func start_new_game() -> void:
+	_reset_round_state()
+	get_tree().change_scene_to_file(GAME_SCENE_PATH)
+	_schedule_vfx_prewarm()
+
+
+func return_to_main_menu() -> void:
+	enter_main_menu()
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
 func add_score(amount: int) -> void:
@@ -178,6 +208,20 @@ func _finish_round() -> void:
 
 
 func restart_round() -> void:
+	_reset_round_state()
+	round_restarted.emit()
+	pause_changed.emit(false)
+	score_changed.emit(0)
+	combo_changed.emit(1, false)
+	ammo_changed.emit(ammo, MAGAZINE_SIZE)
+	reloading_changed.emit(false)
+	time_changed.emit(time_left)
+	round_state_changed.emit(state)
+	countdown_beat.emit("3", false)
+
+
+func _reset_round_state() -> void:
+	in_menu = false
 	paused = false
 	get_tree().paused = false
 	score = 0
@@ -194,12 +238,47 @@ func restart_round() -> void:
 	_last_countdown_beat = 3
 	state = RoundState.COUNTDOWN
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	round_restarted.emit()
-	pause_changed.emit(false)
-	score_changed.emit(0)
-	combo_changed.emit(1, false)
-	ammo_changed.emit(ammo, MAGAZINE_SIZE)
-	reloading_changed.emit(false)
-	time_changed.emit(time_left)
-	round_state_changed.emit(state)
-	countdown_beat.emit("3", false)
+
+
+func _schedule_vfx_prewarm() -> void:
+	if _vfx_prewarmed:
+		return
+	_run_vfx_prewarm()
+
+
+func _run_vfx_prewarm() -> void:
+	if _vfx_prewarmed:
+		return
+	var target_scene: Node = null
+	var cam: Camera3D = null
+	for _frame in 8:
+		await get_tree().process_frame
+		if in_menu or _vfx_prewarmed:
+			return
+		target_scene = get_tree().current_scene
+		cam = get_viewport().get_camera_3d()
+		if target_scene != null and cam != null and target_scene.scene_file_path == GAME_SCENE_PATH:
+			break
+	if in_menu or _vfx_prewarmed or target_scene == null or cam == null:
+		return
+	if target_scene.scene_file_path != GAME_SCENE_PATH:
+		return
+
+	_vfx_prewarmed = true
+	var prewarm := Node3D.new()
+	prewarm.name = "VfxPrewarm"
+	target_scene.add_child(prewarm)
+	prewarm.global_position = cam.global_position - cam.global_transform.basis.z * 3.5
+	prewarm.scale = Vector3.ONE * 0.001
+
+	var spawner := target_scene.get_node_or_null("Spawner")
+	if spawner != null and spawner.has_method("prewarm_vfx"):
+		spawner.call("prewarm_vfx", prewarm)
+	var gun := target_scene.find_child("Gun", true, false)
+	if gun != null and gun.has_method("prewarm_vfx"):
+		gun.call("prewarm_vfx", prewarm)
+
+	get_tree().create_timer(0.18, false).timeout.connect(func() -> void:
+		if is_instance_valid(prewarm):
+			prewarm.queue_free()
+	)

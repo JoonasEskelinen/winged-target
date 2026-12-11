@@ -48,9 +48,11 @@ const _CUFF_LAG_LIMIT := 0.008
 static var _splash_mesh: Mesh
 static var _splash_process_mat: ParticleProcessMaterial
 static var _foam_ring_mesh: Mesh
+static var _foam_ring_mat: StandardMaterial3D
 static var _dirt_mesh: Mesh
 static var _dirt_process_mat: ParticleProcessMaterial
 static var _dust_puff_mesh: Mesh
+static var _dust_puff_mat: StandardMaterial3D
 
 var _camera: Camera3D
 var _cooldown: float = 0.0
@@ -830,11 +832,8 @@ func _spawn_water_splash(impact_pos: Vector3) -> void:
 		ring.mesh = _foam_ring_mesh
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ring.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.95, 0.985, 1.0, 0.86 if i == 0 else 0.65)
-		ring.material_override = mat
+		ring.material_override = _foam_ring_mat
+		ring.transparency = 0.0 if i == 0 else 0.25
 		container.add_child(ring)
 		ring.global_position = impact_pos + Vector3(0.0, 0.025 + float(i) * 0.004, 0.0)
 		var start_s := 0.25 if i == 0 else 0.18
@@ -844,7 +843,7 @@ func _spawn_water_splash(impact_pos: Vector3) -> void:
 		if i > 0:
 			tween.tween_interval(0.09)
 		tween.tween_property(ring, "scale", Vector3(end_s, 0.12, end_s), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.parallel().tween_property(ring, "transparency", 1.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tween.tween_callback(ring.queue_free)
 
 
@@ -877,19 +876,15 @@ func _spawn_dirt_puff(impact_pos: Vector3, hit_normal: Vector3) -> void:
 	puff.mesh = _dust_puff_mesh
 	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	puff.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	var puff_mat := StandardMaterial3D.new()
-	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	puff_mat.roughness = 1.0
-	puff_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	puff_mat.albedo_color = Color(0.62, 0.56, 0.44, 0.48)
-	puff.material_override = puff_mat
+	puff.material_override = _dust_puff_mat
+	puff.transparency = 0.0
 	container.add_child(puff)
 	puff.global_position = impact_pos + up_dir * 0.08
 	puff.scale = Vector3.ONE * 0.24
 	var tween := puff.create_tween()
 	tween.tween_property(puff, "scale", Vector3.ONE * 0.95, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(puff, "global_position", impact_pos + up_dir * 0.48, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(puff_mat, "albedo_color:a", 0.0, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(puff, "transparency", 1.0, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(puff.queue_free)
 
 
@@ -947,6 +942,12 @@ static func _ensure_impact_resources() -> void:
 	torus.ring_segments = 4
 	_foam_ring_mesh = torus
 
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.albedo_color = Color(0.95, 0.985, 1.0, 0.86)
+	_foam_ring_mat = ring_mat
+
 	var dirt_mat := StandardMaterial3D.new()
 	dirt_mat.vertex_color_use_as_albedo = true
 	dirt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -989,3 +990,52 @@ static func _ensure_impact_resources() -> void:
 	puff.radial_segments = 6
 	puff.rings = 4
 	_dust_puff_mesh = puff
+
+	var pmat := StandardMaterial3D.new()
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.roughness = 1.0
+	pmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	pmat.albedo_color = Color(0.62, 0.56, 0.44, 0.48)
+	_dust_puff_mat = pmat
+
+
+static func add_prewarm_nodes(parent: Node3D) -> void:
+	_ensure_impact_resources()
+
+	var splash_p := GPUParticles3D.new()
+	splash_p.amount = 1
+	splash_p.lifetime = 0.08
+	splash_p.one_shot = true
+	splash_p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	splash_p.process_material = _splash_process_mat
+	splash_p.draw_pass_1 = _splash_mesh
+	parent.add_child(splash_p)
+	splash_p.emitting = true
+	splash_p.restart()
+
+	var dirt_p := GPUParticles3D.new()
+	dirt_p.amount = 1
+	dirt_p.lifetime = 0.08
+	dirt_p.one_shot = true
+	dirt_p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dirt_p.process_material = _dirt_process_mat
+	dirt_p.draw_pass_1 = _dirt_mesh
+	parent.add_child(dirt_p)
+	dirt_p.emitting = true
+	dirt_p.restart()
+
+	var ring_m := MeshInstance3D.new()
+	ring_m.mesh = _foam_ring_mesh
+	ring_m.material_override = _foam_ring_mat
+	ring_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ring_m)
+
+	var puff_m := MeshInstance3D.new()
+	puff_m.mesh = _dust_puff_mesh
+	puff_m.material_override = _dust_puff_mat
+	puff_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(puff_m)
+
+
+func prewarm_vfx(parent: Node3D) -> void:
+	add_prewarm_nodes(parent)

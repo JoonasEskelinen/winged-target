@@ -130,6 +130,7 @@ explosiveness = 0.98
 visibility_aabb = AABB(-5, -5, -5, 10, 10, 10)
 process_material = SubResource("ParticleProcessMaterial_fire")
 draw_pass_1 = SubResource("QuadMesh_fire")
+cast_shadow = 0
 
 [node name="Smoke" type="GPUParticles3D" parent="."]
 amount = 24
@@ -139,6 +140,7 @@ explosiveness = 0.28
 visibility_aabb = AABB(-6, -2, -6, 12, 10, 12)
 process_material = SubResource("ParticleProcessMaterial_smoke")
 draw_pass_1 = SubResource("QuadMesh_smoke")
+cast_shadow = 0
 
 [node name="Debris" type="GPUParticles3D" parent="."]
 amount = 30
@@ -148,6 +150,7 @@ explosiveness = 0.94
 visibility_aabb = AABB(-8, -8, -8, 16, 16, 16)
 process_material = SubResource("ParticleProcessMaterial_debris")
 draw_pass_1 = SubResource("BoxMesh_debris")
+cast_shadow = 0
 
 [node name="Shockwave" type="MeshInstance3D" parent="."]
 transform = Transform3D(0.15, 0, 0, 0, 0.15, 0, 0, 0, 0.15, 0, 0, 0)
