@@ -38,11 +38,21 @@ func _ready() -> void:
 		_camera.fov = hip_fov
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	GameManager.pause_changed.connect(_on_pause)
+	GameManager.round_state_changed.connect(_on_round_state_changed)
 	GameManager.trauma_requested.connect(add_trauma)
 
 
 func _on_pause(is_paused: bool) -> void:
+	if GameManager.state != GameManager.RoundState.PLAYING:
+		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if is_paused else Input.MOUSE_MODE_CAPTURED
+
+
+func _on_round_state_changed(new_state: GameManager.RoundState) -> void:
+	if new_state == GameManager.RoundState.ROUND_OVER:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif not GameManager.paused:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -99,6 +99,7 @@ func take_hit(from_blast: bool = false, hit_position: Vector3 = Vector3.INF) -> 
 	var color := Color(1.0, 0.56, 0.22) if from_blast else (Color(1.0, 0.84, 0.30) if is_dive else Color(1.0, 0.96, 0.82))
 	GameManager.register_kill(points + bonus, impact_pos, tag, color)
 	_spawn_feathers(impact_pos, from_blast)
+	AudioManager.play_duck_hit(from_blast)
 	_velocity = Vector3(direction * 1.1, 2.2, 0.0)
 	var spin_z := randf_range(8.0, 14.0)
 	if randf() < 0.5:

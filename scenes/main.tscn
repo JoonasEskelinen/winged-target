@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" path="res://scenes/drone_3d.tscn" id="6_drone"]
 [ext_resource type="PackedScene" uid="uid://blj7ecf22fl2m" path="res://assets/shotgun.glb" id="7_shotgun"]
 [ext_resource type="Script" uid="uid://dho7ud4p7g8va" path="res://scripts/forest_generator.gd" id="8_forest"]
+[ext_resource type="Script" path="res://scripts/cloud_generator.gd" id="9_clouds"]
+[ext_resource type="Script" path="res://scripts/audio_manager.gd" id="10_audio"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.15, 0.36, 0.75, 1)
@@ -135,6 +137,12 @@ material = SubResource("StandardMaterial3D_ridge")
 
 [node name="ForestGenerator" type="Node3D" parent="." unique_id=392358024]
 script = ExtResource("8_forest")
+
+[node name="CloudGenerator" type="Node3D" parent="." unique_id=191122451]
+script = ExtResource("9_clouds")
+
+[node name="AudioManager" type="Node" parent="." unique_id=191122450]
+script = ExtResource("10_audio")
 
 [node name="CameraRig" type="Node3D" parent="." unique_id=1807595928]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 6)
@@ -327,6 +335,32 @@ offset_right = 320.0
 offset_bottom = 104.0
 text = "x2 COMBO"
 
+[node name="TimerLabel" type="Label" parent="HUD/Root" unique_id=191122410]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -160.0
+offset_top = 14.0
+offset_right = 160.0
+offset_bottom = 58.0
+grow_horizontal = 2
+text = "TIME  60.0"
+horizontal_alignment = 1
+
+[node name="TargetLabel" type="Label" parent="HUD/Root" unique_id=191122411]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -210.0
+offset_top = 56.0
+offset_right = 210.0
+offset_bottom = 88.0
+grow_horizontal = 2
+text = "TARGET  0 / 1500"
+horizontal_alignment = 1
+
 [node name="AmmoLabel" type="Label" parent="HUD/Root" unique_id=549041024]
 layout_mode = 1
 anchors_preset = 1
@@ -400,3 +434,135 @@ grow_vertical = 2
 text = "PAUSED"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="CountdownLabel" type="Label" parent="HUD/Root" unique_id=191122412]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -80.0
+offset_right = 260.0
+offset_bottom = 80.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SummaryOverlay" type="ColorRect" parent="HUD/Root" unique_id=191122413]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.05, 0.08, 0.7)
+
+[node name="Card" type="PanelContainer" parent="HUD/Root/SummaryOverlay" unique_id=191122414]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_top = -220.0
+offset_right = 240.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/SummaryOverlay/Card" unique_id=191122415]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="BannerLabel" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox" unique_id=191122416]
+layout_mode = 2
+text = "STAGE CLEARED!"
+horizontal_alignment = 1
+
+[node name="SubBannerLabel" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox" unique_id=191122417]
+layout_mode = 2
+text = "ROUND COMPLETE"
+horizontal_alignment = 1
+
+[node name="Divider" type="ColorRect" parent="HUD/Root/SummaryOverlay/Card/VBox" unique_id=191122418]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 0.18)
+
+[node name="StatsGrid" type="GridContainer" parent="HUD/Root/SummaryOverlay/Card/VBox" unique_id=191122419]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="ScoreKey" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122420]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "FINAL SCORE"
+
+[node name="FinalScoreValue" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122421]
+layout_mode = 2
+text = "0"
+horizontal_alignment = 2
+
+[node name="TargetKey" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122422]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TARGET SCORE"
+
+[node name="TargetScoreValue" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122423]
+layout_mode = 2
+text = "1500"
+horizontal_alignment = 2
+
+[node name="AccuracyKey" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122424]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "ACCURACY"
+
+[node name="AccuracyValue" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122425]
+layout_mode = 2
+text = "0%"
+horizontal_alignment = 2
+
+[node name="TargetsKey" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122426]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TARGETS HIT"
+
+[node name="TargetsValue" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122427]
+layout_mode = 2
+text = "0"
+horizontal_alignment = 2
+
+[node name="ComboKey" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122428]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "BEST COMBO"
+
+[node name="BestComboValue" type="Label" parent="HUD/Root/SummaryOverlay/Card/VBox/StatsGrid" unique_id=191122429]
+layout_mode = 2
+text = "x1"
+horizontal_alignment = 2
+
+[node name="Spacer" type="Control" parent="HUD/Root/SummaryOverlay/Card/VBox" unique_id=191122430]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PlayAgainButton" type="Button" parent="HUD/Root/SummaryOverlay/Card/VBox" unique_id=191122431]
+custom_minimum_size = Vector2(240, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "PLAY AGAIN"

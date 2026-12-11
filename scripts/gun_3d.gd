@@ -82,6 +82,8 @@ func _ready() -> void:
 		_fire_player.stream = fire_sound
 	if _reload_player:
 		_reload_player.stream = reload_sound
+	GameManager.round_state_changed.connect(_on_round_state_changed)
+	GameManager.round_restarted.connect(_on_round_restarted)
 
 
 func _process(delta: float) -> void:
@@ -97,6 +99,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Yaw lags behind a turn. Pitch lags behind a look up or down.
 		_sway_target_yaw = clampf(_sway_target_yaw + motion.relative.x * weapon_sway, -_SWAY_LIMIT, _SWAY_LIMIT)
 		_sway_target_pitch = clampf(_sway_target_pitch + motion.relative.y * weapon_sway, -_SWAY_LIMIT, _SWAY_LIMIT)
+		return
+	if GameManager.state != GameManager.RoundState.PLAYING:
 		return
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
@@ -233,6 +237,32 @@ func _complete_reload() -> void:
 	_sleeve_wrist = _wrist_point()
 	_rebuild_sleeve_meshes(_sleeve_wrist)
 	GameManager.finish_reload()
+
+
+func _on_round_state_changed(new_state: GameManager.RoundState) -> void:
+	if new_state == GameManager.RoundState.ROUND_OVER:
+		_reset_weapon_action()
+
+
+func _on_round_restarted() -> void:
+	_reset_weapon_action()
+
+
+func _reset_weapon_action() -> void:
+	_cooldown = 0.0
+	if _reload_tween != null and _reload_tween.is_valid():
+		_reload_tween.kill()
+	if _pump_tween != null and _pump_tween.is_valid():
+		_pump_tween.kill()
+	if _flash_tween != null and _flash_tween.is_valid():
+		_flash_tween.kill()
+	_stop_recoil()
+	if _muzzle_flash:
+		_muzzle_flash.hide()
+	if _hand_pivot:
+		_hand_pivot.position = _hand_rest
+	_sleeve_wrist = _wrist_point()
+	_rebuild_sleeve_meshes(_sleeve_wrist)
 
 
 func _update_sleeve(delta: float) -> void:

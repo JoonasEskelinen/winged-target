@@ -60,6 +60,18 @@ const _FRAME_SPOTS: Array[Vector3] = [
 		forest_seed = value
 		_queue_rebuild()
 
+@export_range(0.0, 0.3, 0.005) var wind_sway_strength: float = 0.09:
+	set(value):
+		wind_sway_strength = maxf(value, 0.0)
+		_queue_rebuild()
+
+@export_range(0.1, 4.0, 0.05) var wind_sway_speed: float = 1.35:
+	set(value):
+		wind_sway_speed = maxf(value, 0.1)
+		_queue_rebuild()
+
+static var _foliage_shader: Shader
+
 var _rebuild_queued: bool = false
 
 
@@ -89,9 +101,9 @@ func _rebuild() -> void:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = forest_seed
-	var pine_mat := _mat(Color(0.09, 0.28, 0.14))
-	var leaf_mat := _mat(Color(0.2, 0.42, 0.16))
-	var bush_mat := _mat(Color(0.28, 0.46, 0.18))
+	var pine_mat := _foliage_mat(Color(0.09, 0.28, 0.14), wind_sway_strength, 0.9, 2.6)
+	var leaf_mat := _foliage_mat(Color(0.2, 0.42, 0.16), wind_sway_strength * 0.92, 1.2, 2.4)
+	var bush_mat := _foliage_mat(Color(0.28, 0.46, 0.18), wind_sway_strength * 0.35, 0.12, 0.65)
 	var trunk_mat := _mat(Color(0.4, 0.24, 0.12))
 	var rock_mat := _mat(Color(0.46, 0.43, 0.38))
 
@@ -278,4 +290,48 @@ func _mat(color: Color) -> StandardMaterial3D:
 	material.roughness = 1.0
 	material.metallic = 0.0
 	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	return material
+
+
+func _foliage_mat(color: Color, sway_strength: float, height_start: float, height_span: float) -> ShaderMaterial:
+	if _foliage_shader == null:
+		var shader := Shader.new()
+		shader.code = """
+shader_type spatial;
+render_mode specular_disabled;
+
+uniform vec4 albedo_color : source_color = vec4(0.2, 0.42, 0.16, 1.0);
+uniform float sway_strength = 0.09;
+uniform float sway_speed = 1.35;
+uniform float height_start = 0.9;
+uniform float height_span = 2.6;
+
+void vertex() {
+	vec3 world_origin = MODEL_MATRIX[3].xyz;
+	float h = clamp((VERTEX.y - height_start) / max(height_span, 0.01), 0.0, 1.0);
+	float weight = h * h;
+	float phase = world_origin.x * 0.13 + world_origin.z * 0.09 + VERTEX.x * 0.35;
+	float gust = sin(TIME * sway_speed + phase) * 0.68 + sin(TIME * sway_speed * 1.9 + phase * 1.4) * 0.32;
+	vec3 world_wind = vec3(
+		gust * sway_strength * weight,
+		0.0,
+		sin(TIME * sway_speed * 0.8 + phase) * sway_strength * 0.28 * weight
+	);
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * world_wind;
+}
+
+void fragment() {
+	ALBEDO = albedo_color.rgb;
+	ROUGHNESS = 1.0;
+	METALLIC = 0.0;
+}
+"""
+		_foliage_shader = shader
+	var material := ShaderMaterial.new()
+	material.shader = _foliage_shader
+	material.set_shader_parameter("albedo_color", color)
+	material.set_shader_parameter("sway_strength", sway_strength)
+	material.set_shader_parameter("sway_speed", wind_sway_speed)
+	material.set_shader_parameter("height_start", height_start)
+	material.set_shader_parameter("height_span", height_span)
 	return material

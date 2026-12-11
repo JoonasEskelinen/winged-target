@@ -9,6 +9,7 @@ extends Node3D
 
 
 func _ready() -> void:
+	_play_explosion_sound()
 	_ignite(_fireball, 1.0, 0.02)
 	_ignite(_smoke, 0.35, 1.25)
 	_ignite(_debris, 1.0, 0.35)
@@ -17,6 +18,18 @@ func _ready() -> void:
 	light.tween_property(_flash, "light_energy", 0.0, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	_expand_shockwave()
 	get_tree().create_timer(1.2).timeout.connect(queue_free)
+
+
+func _play_explosion_sound() -> void:
+	var stream := AudioManager.get_explosion_stream()
+	if stream == null:
+		return
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.volume_db = -4.0
+	player.pitch_scale = randf_range(0.90, 1.10)
+	add_child(player)
+	player.play()
 
 
 func _ignite(particles: GPUParticles3D, scale_start: float, scale_end: float) -> void:

@@ -21,12 +21,15 @@ var _drone_lane_index: int = 0
 
 
 func _ready() -> void:
+	GameManager.round_restarted.connect(_on_round_restarted)
 	if duck_scene == null:
 		push_error("Spawner3D: assign duck_scene.")
 		set_process(false)
 
 
 func _process(delta: float) -> void:
+	if GameManager.state != GameManager.RoundState.PLAYING:
+		return
 	_wait -= delta
 	if _wait > 0.0:
 		return
@@ -90,3 +93,11 @@ func _altitude(lane_z: float) -> float:
 func _drone_altitude(lane_z: float) -> float:
 	var band := _DRONE_BACK_ALTITUDE if lane_z <= _FOREST_LINE_Z else _DRONE_OPEN_ALTITUDE
 	return randf_range(band.x, band.y)
+
+
+func _on_round_restarted() -> void:
+	for child in get_children():
+		child.queue_free()
+	_wait = 0.35
+	_quiet_spawns = 2
+	_drone_lane_index = 0
