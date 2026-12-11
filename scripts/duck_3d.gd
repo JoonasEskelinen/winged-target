@@ -1,6 +1,8 @@
 class_name Duck3D
 extends Target3D
-## Crosses its lane, climbing, diving, and weaving in depth. On hit, drops with gravity and spin.
+## Crosses its lane, climbing, diving, and weaving in depth. Dive-attack ducks lock on with
+## a lens glint, swoop face-first up close in front of the camera for a brief stare-down, then
+## bank sharply away.
 
 const FALL_GRAVITY: float = 17.0
 const DESPAWN_Y: float = -10.0
@@ -28,8 +30,10 @@ const _FOREST_Z := -24.0
 ## Extra yaw on the child model so its beak matches the flight direction. 0 keeps the scene alignment.
 @export_range(-180.0, 180.0, 1.0) var model_yaw_offset_deg: float = 0.0
 
-const _TELEGRAPH_TIME := 0.35
-const _PULLUP_Z := -4.0
+const _TELEGRAPH_TIME := 0.34
+const _STARE_DURATION := 0.40
+const _GLINT_DURATION := 0.36
+const _STREAK_MAX_POINTS := 14
 ## Authored model faces +X in Visual space. looking_at aims -Z, so yaw the basis by this much.
 const _BEAK_TO_LOOK_YAW := PI * 0.5
 
@@ -38,6 +42,9 @@ const _BEAK_TO_LOOK_YAW := PI * 0.5
 
 static var _feather_mesh: BoxMesh
 static var _feather_process_mat: ParticleProcessMaterial
+static var _glint_star_mesh: ArrayMesh
+static var _glint_star_mat: StandardMaterial3D
+static var _streak_mat: StandardMaterial3D
 
 var _speed: float = 8.0
 var _base_y: float = 2.0
@@ -54,11 +61,30 @@ var _spin: Vector3 = Vector3.ZERO
 var _swoop_armed: bool = false
 var _swoop_stage: int = 0
 var _stage_time: float = 0.0
-var _swoop_target: Vector3 = Vector3(0.0, 1.6, -2.5)
+var _swoop_start_pos: Vector3 = Vector3.ZERO
 var _swoop_vel: Vector3 = Vector3.ZERO
-var _swoop_start_y: float = 8.0
-var _swoop_start_z: float = -20.0
+var _apex_dist: float = 1.9
+var _apex_offset: Vector2 = Vector2(-0.1, 0.12)
+var _apex_world: Vector3 = Vector3(-0.1, 1.85, 4.1)
+var _stare_anchor: Vector3 = Vector3(-0.1, 1.85, 4.1)
+var _bank_side: float = -1.0
+var _whoosh_played: bool = false
 var _flyby_shaken: bool = false
+
+var _shades_root: Node3D
+var _lens_mat: StandardMaterial3D
+var _lens_shine_mat: StandardMaterial3D
+var _frame_mat: StandardMaterial3D
+var _lens_glint: MeshInstance3D
+var _glint_timer: float = 0.0
+var _glint_boost: float = 1.0
+var _dive_glow: float = 0.0
+
+var _wing_streaks: MeshInstance3D
+var _streak_mesh: ImmediateMesh
+var _streak_l: Array[Vector3] = []
+var _streak_r: Array[Vector3] = []
+var _streaks_active: bool = false
 
 
 func _ready() -> void:
@@ -67,6 +93,8 @@ func _ready() -> void:
 	_enable_vertex_colors()
 	if _model:
 		_model.rotate_y(deg_to_rad(model_yaw_offset_deg))
+	_build_shades()
+	_setup_wing_streaks()
 
 
 func setup(start: Vector3, travel_direction: float, lane: float) -> void:
@@ -82,6 +110,7 @@ func setup(start: Vector3, travel_direction: float, lane: float) -> void:
 	_speed = crossing_speed(randf_range(0.82, 1.05))
 	_facing_yaw = PI if travel_direction < 0.0 else 0.0
 	_visual.rotation = Vector3(0.0, _facing_yaw, 0.0)
+	_visual.scale = Vector3.ONE
 	_arm_swoop(start)
 
 
@@ -89,7 +118,11 @@ func take_hit(from_blast: bool = false, hit_position: Vector3 = Vector3.INF) -> 
 	if dead:
 		return false
 	disable_hit_detection()
+	_stop_dive_vfx()
 	var impact_pos := hit_position if hit_position.is_finite() else global_position
+	var cam := get_viewport().get_camera_3d()
+	if cam and cam.global_position.distance_to(impact_pos) < 0.8:
+		impact_pos = global_position
 	var points := points_value()
 	var is_dive := _swoop_stage > 0
 	if is_dive:
@@ -118,6 +151,9 @@ func _physics_process(delta: float) -> void:
 		_fly(delta)
 		if _swoop_armed and _in_swoop_window():
 			_begin_telegraph()
+	_update_lens_highlight(delta)
+	_update_glint(delta)
+	_update_wing_streaks()
 
 
 func _fly(delta: float) -> void:
@@ -172,16 +208,30 @@ func _in_swoop_window() -> bool:
 	if cam == null or global_position.z > -16.0:
 		return false
 	var limit := half_view_width(cam, global_position.z) * 0.62
-	return absf(global_position.x) < limit
+	if absf(global_position.x) >= limit:
+		return false
+	for node in get_tree().get_nodes_in_group("ducks"):
+		var other := node as Duck3D
+		if other != null and other != self and not other.dead and other._swoop_stage > 0:
+			return false
+	return true
 
 
 func _begin_telegraph() -> void:
 	_swoop_stage = 1
 	_stage_time = _TELEGRAPH_TIME
-	_swoop_start_y = global_position.y
-	_swoop_start_z = global_position.z
-	_swoop_target = Vector3(randf_range(-2.2, 2.2), randf_range(1.0, 2.2), -2.5)
+	_swoop_start_pos = global_position
+	_apex_dist = randf_range(1.75, 2.08)
+	_apex_offset = Vector2(randf_range(-0.24, 0.14), randf_range(0.06, 0.18))
+	_bank_side = -1.0 if _apex_offset.x < -0.05 else 1.0
+	var cam := get_viewport().get_camera_3d()
+	_apex_world = _compute_apex_world(cam)
 	_swoop_vel = Vector3(direction * _speed * 0.22, 0.0, 0.0)
+	_whoosh_played = false
+	_flyby_shaken = false
+	_streaks_active = true
+	_trigger_glint(1.0)
+	AudioManager.play_lens_glint(false)
 
 
 func _fly_swoop(delta: float) -> void:
@@ -189,60 +239,145 @@ func _fly_swoop(delta: float) -> void:
 		_swoop_telegraph(delta)
 	elif _swoop_stage == 2:
 		_swoop_dive(delta)
+	elif _swoop_stage == 3:
+		_swoop_stare(delta)
 	else:
 		_swoop_pullup(delta)
 
 
 func _swoop_telegraph(delta: float) -> void:
 	_stage_time -= delta
-	var drift := direction * _speed * 0.18
-	_swoop_vel.x = move_toward(_swoop_vel.x, drift, 22.0 * delta)
-	_swoop_vel.y = move_toward(_swoop_vel.y, 0.35, 6.0 * delta)
-	_swoop_vel.z = move_toward(_swoop_vel.z, 1.4, 8.0 * delta)
+	var drift := direction * _speed * 0.16
+	_swoop_vel.x = move_toward(_swoop_vel.x, drift, 24.0 * delta)
+	_swoop_vel.y = move_toward(_swoop_vel.y, 0.4, 6.0 * delta)
+	_swoop_vel.z = move_toward(_swoop_vel.z, 1.6, 8.0 * delta)
 	global_position += _swoop_vel * delta
-	_orient_along(delta, _swoop_target - global_position, 6.5)
+	_orient_toward_camera(delta, 8.5, 0.0)
 	if _stage_time <= 0.0:
 		_swoop_stage = 2
+		_stage_time = 0.0
 
 
 func _swoop_dive(delta: float) -> void:
-	var to_aim := _dive_aim_point() - global_position
-	if to_aim.length_squared() > 0.01:
-		var desired := to_aim.normalized() * swoop_speed
-		desired.y = clampf(desired.y, -5.5, 1.2)
-		_swoop_vel = _swoop_vel.move_toward(desired, 34.0 * delta)
-	var next := global_position + _swoop_vel * delta
-	if next.y < 3.15:
-		next.y = 3.15
-		_swoop_vel.y = maxf(_swoop_vel.y, 0.0)
-	global_position = next
-	_orient_along(delta, _swoop_vel, 9.0)
-	if global_position.z >= _PULLUP_Z:
-		_swoop_stage = 3
+	_stage_time += delta
+	var cam := get_viewport().get_camera_3d()
+	var dist_to_apex := global_position.distance_to(_apex_world)
+	if cam and dist_to_apex > 5.5:
+		_apex_world = _apex_world.lerp(_compute_apex_world(cam), 1.0 - exp(-4.5 * delta))
+
+	var total_span := maxf(_swoop_start_pos.distance_to(_apex_world), 1.0)
+	var progress := clampf(1.0 - dist_to_apex / total_span, 0.0, 1.0)
+	var arc_dip := sin(progress * PI) * 1.15 * smoothstep(2.2, 5.0, dist_to_apex)
+	var target_pt := _apex_world + Vector3(0.0, -arc_dip, 0.0)
+
+	var to_target := target_pt - global_position
+	var to_apex := _apex_world - global_position
+	var target_speed := lerpf(4.4, swoop_speed, smoothstep(0.35, 3.0, dist_to_apex))
+	if to_target.length_squared() > 0.0004:
+		var desired := to_target.normalized() * target_speed
+		_swoop_vel = _swoop_vel.move_toward(desired, 46.0 * delta)
+	global_position += _swoop_vel * delta
+
+	var cam_dist := cam.global_position.distance_to(global_position) if cam else dist_to_apex + _apex_dist
+	if not _whoosh_played and cam_dist <= 4.6:
+		_whoosh_played = true
+		AudioManager.play_dive_whoosh()
+
+	var approach_bank := sin(progress * PI) * deg_to_rad(14.0) * _bank_side
+	_orient_toward_camera(delta, 12.5, approach_bank)
+	var flare_t := smoothstep(4.0, 0.6, dist_to_apex)
+	_visual.scale = Vector3.ONE.lerp(Vector3(0.98, 1.04, 1.06), flare_t)
+
+	var new_dist := global_position.distance_to(_apex_world)
+	var passed_apex := _stage_time > 0.12 and new_dist < 1.2 and to_apex.dot(_swoop_vel) <= 0.0
+	if new_dist <= 0.20 or passed_apex or _stage_time > 2.6:
+		_enter_stare_down()
+
+
+func _enter_stare_down() -> void:
+	_swoop_stage = 3
+	_stage_time = 0.0
+	_swoop_vel = Vector3.ZERO
+	_stare_anchor = global_position
+	_trigger_glint(1.25)
+	AudioManager.play_lens_glint(true)
+	GameManager.request_shake(0.08)
+
+
+func _swoop_stare(delta: float) -> void:
+	_stage_time += delta
+	_stare_anchor = _stare_anchor.lerp(_apex_world, 1.0 - exp(-22.0 * delta))
+	var u := clampf(_stage_time / _STARE_DURATION, 0.0, 1.0)
+	var cam := get_viewport().get_camera_3d()
+	var peck_dir := Vector3.BACK
+	if cam:
+		peck_dir = (cam.global_position - _stare_anchor).normalized()
+	var peck_lunge := sin(u * PI) * 0.08
+	var hover_bob := sin(u * TAU) * 0.035
+	global_position = _stare_anchor + peck_dir * peck_lunge + Vector3(0.0, hover_bob, 0.0)
+
+	var flare := sin(u * PI)
+	_visual.scale = Vector3(1.0 - 0.05 * flare, 1.0 + 0.08 * flare, 1.0 + 0.12 * flare)
+	var head_tilt := sin(u * PI * 1.25) * deg_to_rad(13.0) * _bank_side
+	_orient_toward_camera(delta, 20.0, head_tilt)
+
+	if _stage_time >= _STARE_DURATION:
+		_swoop_stage = 4
 		_stage_time = 0.0
+		if not _flyby_shaken:
+			_flyby_shaken = true
+			GameManager.request_shake(0.18)
 
 
 func _swoop_pullup(delta: float) -> void:
 	_stage_time += delta
-	var lift := Vector3(_swoop_target.x * 0.2, 18.0, 13.0)
-	_swoop_vel = _swoop_vel.move_toward(lift, 52.0 * delta)
+	_visual.scale = _visual.scale.lerp(Vector3.ONE, 1.0 - exp(-14.0 * delta))
+	var cam := get_viewport().get_camera_3d()
+	var lift: Vector3
+	if cam:
+		var b := cam.global_transform.basis
+		lift = b.x * (_bank_side * 11.5) + b.y * 16.5 + b.z * 11.0
+	else:
+		lift = Vector3(_bank_side * 11.5, 16.5, 11.0)
+	_swoop_vel = _swoop_vel.move_toward(lift, 58.0 * delta)
 	global_position += _swoop_vel * delta
-	_orient_along(delta, _swoop_vel, 12.0)
-	if not _flyby_shaken and global_position.z > 0.5:
-		_flyby_shaken = true
-		GameManager.request_shake(0.2)
-	if _cleared_camera() or _stage_time > 1.05:
+	var pull_bank := deg_to_rad(22.0) * _bank_side
+	_orient_along(delta, _swoop_vel, 14.0, pull_bank)
+	if _cleared_camera() or _stage_time > 1.35:
 		queue_free()
 
 
-func _dive_aim_point() -> Vector3:
-	var span := maxf(_PULLUP_Z - _swoop_start_z, 0.5)
-	var t := clampf((global_position.z - _swoop_start_z) / span, 0.0, 1.0)
-	var y := lerpf(_swoop_start_y, 3.85, t) - sin(t * PI) * 1.15
-	return Vector3(_swoop_target.x, maxf(y, 3.2), _swoop_target.z)
+func _compute_apex_world(cam: Camera3D) -> Vector3:
+	if cam == null:
+		return Vector3(_apex_offset.x, 1.85, 4.1)
+	var b := cam.global_transform.basis
+	var target := cam.global_position + (-b.z) * _apex_dist + b.x * _apex_offset.x + b.y * _apex_offset.y
+	target.y = maxf(target.y, 1.35)
+	return target
 
 
-func _orient_along(delta: float, forward: Vector3, sharpness: float) -> void:
+func _orient_toward_camera(delta: float, sharpness: float, roll_rad: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var dir := cam.global_position - global_position
+	if dir.length_squared() < 0.0004:
+		return
+	dir = dir.normalized()
+	var up := Vector3.UP
+	if absf(dir.dot(up)) > 0.92:
+		up = Vector3.RIGHT
+	var look := Transform3D(Basis.IDENTITY, Vector3.ZERO).looking_at(dir, up)
+	var basis := look.basis * Basis.from_euler(Vector3(0.0, _BEAK_TO_LOOK_YAW, 0.0))
+	if absf(roll_rad) > 0.0001:
+		basis = basis.rotated(dir, roll_rad)
+	var current_q := _visual.basis.get_rotation_quaternion()
+	var target_q := basis.get_rotation_quaternion()
+	var weight := 1.0 - exp(-sharpness * delta)
+	_visual.basis = Basis(current_q.slerp(target_q, weight)).orthonormalized()
+
+
+func _orient_along(delta: float, forward: Vector3, sharpness: float, extra_bank: float = 0.0) -> void:
 	if forward.length_squared() < 0.0004:
 		return
 	var dir := forward.normalized()
@@ -251,10 +386,8 @@ func _orient_along(delta: float, forward: Vector3, sharpness: float) -> void:
 		up = Vector3.RIGHT
 	var look := Transform3D(Basis.IDENTITY, Vector3.ZERO).looking_at(dir, up)
 	var basis := look.basis * Basis.from_euler(Vector3(0.0, _BEAK_TO_LOOK_YAW, 0.0))
-	var flat_dir := Vector3(dir.x, 0.0, dir.z)
-	var flat_target := Vector3(_swoop_target.x - global_position.x, 0.0, _swoop_target.z - global_position.z)
-	var bank := clampf(_signed_yaw(flat_dir, flat_target) * 0.32, deg_to_rad(-24.0), deg_to_rad(24.0))
-	basis = basis.rotated(dir, bank)
+	if absf(extra_bank) > 0.0001:
+		basis = basis.rotated(dir, extra_bank)
 	var current_q := _visual.basis.get_rotation_quaternion()
 	var target_q := basis.get_rotation_quaternion()
 	var weight := 1.0 - exp(-sharpness * delta)
@@ -267,17 +400,13 @@ func _cleared_camera() -> bool:
 		return global_position.y > 8.0 or global_position.z > 6.0
 	if global_position.z > cam.global_position.z + 0.6:
 		return true
-	var distance := maxf(cam.global_position.z - global_position.z, 0.45)
+	var cam_fwd := -cam.global_transform.basis.z
+	var to_duck := global_position - cam.global_position
+	if to_duck.dot(cam_fwd) < -0.5:
+		return true
+	var distance := maxf(to_duck.dot(cam_fwd), 0.45)
 	var frame_top := cam.global_position.y + tan(deg_to_rad(cam.fov) * 0.5) * distance
-	return global_position.y > frame_top + 0.45
-
-
-func _signed_yaw(from_dir: Vector3, to_dir: Vector3) -> float:
-	var a := Vector2(from_dir.x, -from_dir.z)
-	var b := Vector2(to_dir.x, -to_dir.z)
-	if a.length_squared() < 0.0001 or b.length_squared() < 0.0001:
-		return 0.0
-	return a.angle_to(b)
+	return global_position.y > frame_top + 0.55
 
 
 func _aim_flight(delta: float, velocity_y: float, velocity_z: float) -> void:
@@ -335,10 +464,429 @@ func _darken() -> void:
 func _darken_node(node: Node) -> void:
 	if node is MeshInstance3D:
 		var material := (node as MeshInstance3D).material_override as StandardMaterial3D
-		if material:
+		if material and material != _glint_star_mat:
 			material.albedo_color = material.albedo_color.darkened(0.45)
 	for child in node.get_children():
 		_darken_node(child)
+
+
+func _build_shades() -> void:
+	if _visual == null:
+		return
+	_shades_root = Node3D.new()
+	_shades_root.name = "ShadesRoot"
+	_visual.add_child(_shades_root)
+
+	_frame_mat = StandardMaterial3D.new()
+	_frame_mat.albedo_color = Color.html("#151922")
+	_frame_mat.metallic = 0.88
+	_frame_mat.roughness = 0.22
+	_frame_mat.rim_enabled = true
+	_frame_mat.rim = 0.28
+	_frame_mat.rim_tint = 0.6
+
+	_lens_mat = StandardMaterial3D.new()
+	_lens_mat.albedo_color = Color(0.10, 0.14, 0.20, 1.0)
+	_lens_mat.metallic = 0.72
+	_lens_mat.roughness = 0.14
+	_lens_mat.rim_enabled = true
+	_lens_mat.rim = 0.45
+	_lens_mat.rim_tint = 0.85
+	_lens_mat.emission_enabled = true
+	_lens_mat.emission = Color(1.0, 0.72, 0.22)
+	_lens_mat.emission_energy_multiplier = 0.08
+
+	_lens_shine_mat = StandardMaterial3D.new()
+	_lens_shine_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_lens_shine_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_lens_shine_mat.albedo_color = Color(1.0, 0.96, 0.84, 0.24)
+	_lens_shine_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	# Measured duck_color.glb eye sockets in Visual space:
+	# nose bridge max X = 0.462, inner cheek/ridge = 0.476 @ Z=+-0.035, temple widens to |Z|=0.139 @ X=0.41.
+	var frame_st := SurfaceTool.new()
+	frame_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Bridge & double aviator brow bar proudly clearing Z ∈ [-0.032, +0.032].
+	_append_shade_box(frame_st, Vector3(0.490, 0.078, 0.0), Vector3(0.011, 0.010, 0.056), Vector3.ZERO)
+	_append_shade_box(frame_st, Vector3(0.480, 0.102, 0.0), Vector3(0.010, 0.008, 0.068), Vector3.ZERO)
+
+	for side_idx in 2:
+		var side := -1.0 if side_idx == 0 else 1.0
+		var center := Vector3(0.474, 0.068, side * 0.074)
+		var lens_xform := Transform3D(Basis.from_euler(Vector3(0.0, side * deg_to_rad(-18.0), deg_to_rad(12.0))), center)
+
+		# Sculpted beveled aviator frame rim & lens
+		var pts := _aviator_ring_points(side)
+		_emit_frame_loop(frame_st, lens_xform, pts, 0.0065, 0.009)
+
+		var lens_mi := MeshInstance3D.new()
+		lens_mi.name = "LensL" if side_idx == 0 else "LensR"
+		lens_mi.mesh = _build_lens_polygon(pts)
+		lens_mi.transform = lens_xform
+		lens_mi.material_override = _lens_mat
+		lens_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shades_root.add_child(lens_mi)
+
+		var shine_mi := MeshInstance3D.new()
+		shine_mi.name = "ShineL" if side_idx == 0 else "ShineR"
+		shine_mi.mesh = _build_shine_slash_mesh()
+		shine_mi.transform = lens_xform * Transform3D(Basis.IDENTITY, Vector3(0.007, 0.0, 0.0))
+		shine_mi.material_override = _lens_shine_mat
+		shine_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shades_root.add_child(shine_mi)
+
+		# Side temples hugging neatly outside cheek/head width (|Z|=0.145 tapering to |Z|=0.112).
+		_emit_temple_arm(frame_st, side)
+
+	var frame_mesh := frame_st.commit()
+	var frame_mi := MeshInstance3D.new()
+	frame_mi.name = "FrameMesh"
+	frame_mi.mesh = frame_mesh
+	frame_mi.material_override = _frame_mat
+	frame_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_shades_root.add_child(frame_mi)
+
+	_build_lens_glint()
+
+
+func _aviator_ring_points(side: float) -> PackedVector2Array:
+	# Returns local (z_dir * z, y) points in the lens plane; mirrored cleanly across Z.
+	return PackedVector2Array([
+		Vector2(-side * 0.042, 0.032),
+		Vector2(side * 0.015, 0.034),
+		Vector2(side * 0.048, 0.022),
+		Vector2(side * 0.050, -0.014),
+		Vector2(side * 0.032, -0.036),
+		Vector2(-side * 0.006, -0.036),
+		Vector2(-side * 0.038, -0.016),
+	])
+
+
+func _build_lens_polygon(pts: PackedVector2Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var apex := Vector3(0.0055, 0.0, 0.0)
+	var n := pts.size()
+	for i in n:
+		var p0: Vector2 = pts[i]
+		var p1: Vector2 = pts[(i + 1) % n]
+		var v0 := Vector3(0.001, p0.y, p0.x)
+		var v1 := Vector3(0.001, p1.y, p1.x)
+		_emit_flat_tri(st, apex, v0, v1, Vector3.RIGHT)
+	return st.commit()
+
+
+func _build_shine_slash_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var slash_specs: Array[PackedVector3Array] = [
+		PackedVector3Array([
+			Vector3(0.0, 0.022, -0.014),
+			Vector3(0.0, 0.022, -0.003),
+			Vector3(0.0, -0.022, 0.014),
+			Vector3(0.0, -0.022, 0.003),
+		]),
+		PackedVector3Array([
+			Vector3(0.0, 0.018, 0.005),
+			Vector3(0.0, 0.018, 0.011),
+			Vector3(0.0, -0.016, 0.024),
+			Vector3(0.0, -0.016, 0.018),
+		]),
+	]
+	for q in slash_specs:
+		_emit_flat_tri(st, q[0], q[1], q[2], Vector3.RIGHT)
+		_emit_flat_tri(st, q[0], q[2], q[3], Vector3.RIGHT)
+	return st.commit()
+
+
+func _emit_frame_loop(st: SurfaceTool, xform: Transform3D, pts: PackedVector2Array, rim_w: float, depth: float) -> void:
+	var n := pts.size()
+	var back_x := -depth * 0.45
+	var front_x := depth * 0.55
+	for i in n:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % n]
+		var na := a.normalized() * rim_w
+		var nb := b.normalized() * rim_w
+		var ao := a + na
+		var bo := b + nb
+
+		var i_af := xform * Vector3(front_x, a.y, a.x)
+		var i_bf := xform * Vector3(front_x, b.y, b.x)
+		var o_af := xform * Vector3(front_x, ao.y, ao.x)
+		var o_bf := xform * Vector3(front_x, bo.y, bo.x)
+		var o_ab := xform * Vector3(back_x, ao.y, ao.x)
+		var o_bb := xform * Vector3(back_x, bo.y, bo.x)
+		var i_ab := xform * Vector3(back_x, a.y, a.x)
+		var i_bb := xform * Vector3(back_x, b.y, b.x)
+
+		var front_out := xform.basis.x
+		var outer_out := (o_af + o_bf - (i_af + i_bf)).normalized()
+		_emit_quad(st, i_af, o_af, o_bf, i_bf, front_out)
+		_emit_quad(st, o_af, o_ab, o_bb, o_bf, outer_out)
+		_emit_quad(st, i_ab, i_af, i_bf, i_bb, -outer_out)
+
+
+func _emit_temple_arm(st: SurfaceTool, side: float) -> void:
+	var p0 := Vector3(0.452, 0.088, side * 0.150)
+	var p1 := Vector3(0.382, 0.085, side * 0.144)
+	var p2 := Vector3(0.300, 0.080, side * 0.120)
+	var segs: Array[Vector3] = [p0, p1, p2]
+	for s in segs.size() - 1:
+		var a: Vector3 = segs[s]
+		var b: Vector3 = segs[s + 1]
+		var mid := (a + b) * 0.5
+		var d := b - a
+		var dir := d.normalized()
+		var basis := Basis.IDENTITY.looking_at(dir, Vector3.UP)
+		var box := BoxMesh.new()
+		box.size = Vector3(0.009, 0.011, d.length() + 0.012)
+		st.append_from(box, 0, Transform3D(basis, mid))
+
+
+func _append_shade_box(st: SurfaceTool, pos: Vector3, size: Vector3, euler: Vector3) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	st.append_from(box, 0, Transform3D(Basis.from_euler(euler), pos))
+
+
+func _emit_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3) -> void:
+	_emit_flat_tri(st, a, b, c, hint)
+	_emit_flat_tri(st, a, c, d, hint)
+
+
+func _emit_flat_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, hint: Vector3) -> void:
+	var n := (c - a).cross(b - a)
+	if n.length_squared() <= 0.0000001:
+		return
+	n = n.normalized()
+	if n.dot(hint) < 0.0:
+		var tmp := b
+		b = c
+		c = tmp
+		n = -n
+	st.set_normal(n)
+	st.add_vertex(a)
+	st.set_normal(n)
+	st.add_vertex(b)
+	st.set_normal(n)
+	st.add_vertex(c)
+
+
+func _build_lens_glint() -> void:
+	_ensure_glint_resources()
+	_lens_glint = MeshInstance3D.new()
+	_lens_glint.name = "LensGlint"
+	_lens_glint.mesh = _glint_star_mesh
+	_lens_glint.material_override = _glint_star_mat
+	_lens_glint.position = Vector3(0.470, 0.102, 0.112)
+	_lens_glint.visible = false
+	_lens_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lens_glint.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	_shades_root.add_child(_lens_glint)
+
+
+func _trigger_glint(boost: float = 1.0) -> void:
+	_glint_timer = _GLINT_DURATION
+	_glint_boost = boost
+	if _lens_glint:
+		_lens_glint.visible = true
+
+
+func _update_lens_highlight(delta: float) -> void:
+	if _lens_mat == null:
+		return
+	var target_glow := 0.0
+	if not dead:
+		if _swoop_stage == 1:
+			target_glow = 0.58
+		elif _swoop_stage == 2:
+			target_glow = 0.88
+		elif _swoop_stage == 3:
+			target_glow = 1.0
+		elif _swoop_stage == 4:
+			target_glow = 0.65
+	_dive_glow = move_toward(_dive_glow, target_glow, delta * 5.2)
+
+	var pulse := 0.5 + 0.5 * sin(_time * 14.0 + _glint_timer * 18.0)
+	var energy := lerpf(0.08, 2.25 + pulse * 0.45, _dive_glow)
+	_lens_mat.metallic = lerpf(0.72, 0.96, _dive_glow)
+	_lens_mat.roughness = lerpf(0.14, 0.04, _dive_glow)
+	_lens_mat.rim = lerpf(0.45, 1.0, _dive_glow)
+	_lens_mat.albedo_color = Color(0.10, 0.14, 0.20).lerp(Color(0.95, 0.68, 0.22), _dive_glow * 0.72)
+	_lens_mat.emission = Color(1.0, 0.72, 0.20).lerp(Color(1.0, 0.90, 0.52), _dive_glow * pulse)
+	_lens_mat.emission_energy_multiplier = energy
+	if _lens_shine_mat:
+		_lens_shine_mat.albedo_color.a = lerpf(0.24, 0.90, _dive_glow)
+
+
+func _update_glint(delta: float) -> void:
+	if _lens_glint == null:
+		return
+	if dead or _glint_timer <= 0.0:
+		_lens_glint.visible = false
+		return
+	_glint_timer = maxf(_glint_timer - delta, 0.0)
+	var u := 1.0 - (_glint_timer / _GLINT_DURATION)
+	var envelope := sin(PI * pow(clampf(u, 0.0, 1.0), 0.55))
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var dist := maxf(cam.global_position.distance_to(_lens_glint.global_position), 0.5)
+		var size_mul := clampf(dist * 0.065, 0.48, 2.2) * _glint_boost * envelope
+		_lens_glint.visible = size_mul > 0.01
+		_lens_glint.look_at(cam.global_position, cam.global_transform.basis.y)
+		_lens_glint.rotate_object_local(Vector3.FORWARD, lerpf(-0.35, 1.05, u))
+		_lens_glint.scale = Vector3.ONE * size_mul
+	else:
+		_lens_glint.scale = Vector3.ONE * envelope
+
+
+func _setup_wing_streaks() -> void:
+	_ensure_streak_material()
+	_streak_mesh = ImmediateMesh.new()
+	_wing_streaks = MeshInstance3D.new()
+	_wing_streaks.name = "WingStreaks"
+	_wing_streaks.mesh = _streak_mesh
+	_wing_streaks.material_override = _streak_mat
+	_wing_streaks.top_level = true
+	_wing_streaks.global_transform = Transform3D.IDENTITY
+	_wing_streaks.custom_aabb = AABB(Vector3(-80.0, -40.0, -80.0), Vector3(160.0, 100.0, 160.0))
+	_wing_streaks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wing_streaks.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(_wing_streaks)
+
+
+func _update_wing_streaks() -> void:
+	if _streak_mesh == null or _visual == null:
+		return
+	_streak_mesh.clear_surfaces()
+	if dead or not _streaks_active or _swoop_stage == 0:
+		_streak_l.clear()
+		_streak_r.clear()
+		return
+
+	if _swoop_stage == 3 and _streak_l.size() > 2:
+		_streak_l.remove_at(0)
+		_streak_r.remove_at(0)
+	elif _swoop_stage != 3:
+		var wl := _visual.to_global(Vector3(0.12, 0.34, -0.63))
+		var wr := _visual.to_global(Vector3(0.12, 0.34, 0.63))
+		_streak_l.append(wl)
+		_streak_r.append(wr)
+		if _streak_l.size() > _STREAK_MAX_POINTS:
+			_streak_l.remove_at(0)
+			_streak_r.remove_at(0)
+
+	var cam := get_viewport().get_camera_3d()
+	var cam_pos := cam.global_position if cam else Vector3(0.0, 1.75, 6.0)
+	var speed_alpha := clampf(_swoop_vel.length() / maxf(swoop_speed, 1.0), 0.25, 1.0)
+	if _swoop_stage == 1:
+		speed_alpha = 0.38
+	elif _swoop_stage == 3:
+		speed_alpha = 0.22
+
+	_emit_streak_ribbon(_streak_l, cam_pos, speed_alpha)
+	_emit_streak_ribbon(_streak_r, cam_pos, speed_alpha)
+
+
+func _emit_streak_ribbon(points: Array[Vector3], cam_pos: Vector3, alpha_scale: float) -> void:
+	if points.size() < 2:
+		return
+	_streak_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var count := points.size()
+	for i in count:
+		var pt: Vector3 = points[i]
+		var tangent: Vector3
+		if i == 0:
+			var next_pt: Vector3 = points[1]
+			tangent = next_pt - pt
+		else:
+			var prev_pt: Vector3 = points[i - 1]
+			tangent = pt - prev_pt
+		if tangent.length_squared() < 0.00001:
+			tangent = Vector3.FORWARD
+		var to_cam := (cam_pos - pt).normalized()
+		var side := tangent.cross(to_cam)
+		if side.length_squared() < 0.00001:
+			side = Vector3.RIGHT
+		side = side.normalized()
+		var t := float(i) / float(count - 1)
+		var half_w := lerpf(0.002, 0.044, t)
+		var alpha := pow(t, 1.35) * 0.45 * alpha_scale
+		var col := Color(0.95, 0.985, 1.0, alpha)
+		_streak_mesh.surface_set_color(col)
+		_streak_mesh.surface_add_vertex(pt + side * half_w)
+		_streak_mesh.surface_set_color(col)
+		_streak_mesh.surface_add_vertex(pt - side * half_w)
+	_streak_mesh.surface_end()
+
+
+func _stop_dive_vfx() -> void:
+	_streaks_active = false
+	_glint_timer = 0.0
+	if _lens_glint:
+		_lens_glint.visible = false
+	if _streak_mesh:
+		_streak_mesh.clear_surfaces()
+	_streak_l.clear()
+	_streak_r.clear()
+	if _visual:
+		_visual.scale = Vector3.ONE
+
+
+static func _ensure_glint_resources() -> void:
+	if _glint_star_mesh != null and _glint_star_mat != null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.no_depth_test = true
+	mat.albedo_color = Color(1.0, 0.96, 0.78, 0.96)
+	_glint_star_mat = mat
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Vertical & horizontal primary rays + shorter 45 deg diagonal spikes in XY facing +Z.
+	_add_star_ray(st, Vector2(0.0, 1.0), 0.13, 0.015)
+	_add_star_ray(st, Vector2(1.0, 0.0), 0.13, 0.015)
+	_add_star_ray(st, Vector2(0.707, 0.707), 0.068, 0.011)
+	_add_star_ray(st, Vector2(-0.707, 0.707), 0.068, 0.011)
+	var mesh := st.commit()
+	_glint_star_mesh = mesh
+
+
+static func _add_star_ray(st: SurfaceTool, axis: Vector2, half_len: float, half_w: float) -> void:
+	var perp := Vector2(-axis.y, axis.x) * half_w
+	var a := Vector3(-axis.x * half_len, -axis.y * half_len, 0.0)
+	var b := Vector3(perp.x, perp.y, 0.0)
+	var c := Vector3(axis.x * half_len, axis.y * half_len, 0.0)
+	var d := Vector3(-perp.x, -perp.y, 0.0)
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(a)
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(b)
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(c)
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(a)
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(c)
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(d)
+
+
+static func _ensure_streak_material() -> void:
+	if _streak_mat != null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_streak_mat = mat
 
 
 func _spawn_feathers(impact_pos: Vector3, from_blast: bool) -> void:

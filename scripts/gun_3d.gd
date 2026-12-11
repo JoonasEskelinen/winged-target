@@ -758,10 +758,12 @@ func _cast() -> Dictionary:
 		return {}
 	var origin := _ray_origin()
 	var normal := _ray_normal()
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + normal * max_range)
+	var start := origin + normal * 0.2
+	var query := PhysicsRayQueryParameters3D.create(start, origin + normal * max_range)
 	query.collision_mask = GameManager.TARGET_LAYER
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
+	query.hit_from_inside = true
 	return _camera.get_world_3d().direct_space_state.intersect_ray(query)
 
 

@@ -17,6 +17,8 @@ const _COMBO_PITCHES: Array[float] = [1.0, 1.12246, 1.25992, 1.49831]
 @export var timer_tick: AudioStream
 @export var stage_cleared_sound: AudioStream
 @export var target_missed_sound: AudioStream
+@export var lens_glint_sound: AudioStream
+@export var dive_whoosh_sound: AudioStream
 
 @export_group("Ambience")
 @export var wind_ambience: AudioStream
@@ -68,6 +70,20 @@ static func play_duck_hit(from_blast: bool = false) -> void:
 		return
 	var vol := -11.0 if from_blast else -6.5
 	instance._play_sfx(instance.duck_hit_sound, vol, randf_range(0.93, 1.08))
+
+
+static func play_lens_glint(is_closeup: bool = false) -> void:
+	if instance == null or instance.lens_glint_sound == null:
+		return
+	var vol := -6.5 if is_closeup else -8.5
+	var pitch := randf_range(1.08, 1.16) if is_closeup else randf_range(0.95, 1.03)
+	instance._play_sfx(instance.lens_glint_sound, vol, pitch)
+
+
+static func play_dive_whoosh() -> void:
+	if instance == null or instance.dive_whoosh_sound == null:
+		return
+	instance._play_sfx(instance.dive_whoosh_sound, -7.0, randf_range(0.93, 1.07))
 
 
 func _build_players() -> void:
@@ -213,6 +229,10 @@ func _ensure_fallbacks() -> void:
 		target_missed_sound = _synth_target_missed()
 	if wind_ambience == null:
 		wind_ambience = _synth_wind_loop()
+	if lens_glint_sound == null:
+		lens_glint_sound = _synth_lens_glint()
+	if dive_whoosh_sound == null:
+		dive_whoosh_sound = _synth_dive_whoosh()
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -410,3 +430,49 @@ func _synth_wind_loop() -> AudioStreamWAV:
 		else:
 			samples[i] = raw[i]
 	return _make_wav(samples, true)
+
+
+func _synth_lens_glint() -> AudioStreamWAV:
+	var dur := 0.34
+	var count := int(dur * _MIX_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var freqs := PackedFloat32Array([2637.0, 3520.0, 4186.0, 5274.0])
+	var weights := PackedFloat32Array([0.36, 0.30, 0.24, 0.16])
+	for i in count:
+		var t := float(i) / _MIX_RATE
+		var shimmer := 0.84 + 0.16 * sin(TAU * 26.0 * t)
+		var ping := sin(TAU * 6272.0 * t) * exp(-t * 140.0) * 0.24
+		var tone := 0.0
+		for n in freqs.size():
+			var f: float = freqs[n]
+			var w: float = weights[n]
+			tone += sin(TAU * f * t) * w * exp(-t * (10.5 + float(n) * 2.4))
+		var env := minf(t / 0.004, 1.0) * clampf((dur - t) / 0.05, 0.0, 1.0)
+		samples[i] = clampf((tone * shimmer + ping) * env * 0.85, -1.0, 1.0)
+	return _make_wav(samples)
+
+
+func _synth_dive_whoosh() -> AudioStreamWAV:
+	var dur := 0.42
+	var count := int(dur * _MIX_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 505
+	var lp := 0.0
+	var thump_phase := 0.0
+	for i in count:
+		var t := float(i) / _MIX_RATE
+		var u := t / dur
+		var doppler := sin(PI * u)
+		var cutoff := lerpf(180.0, 960.0, doppler * doppler)
+		var alpha := clampf(TAU * cutoff / _MIX_RATE, 0.02, 0.72)
+		var white := rng.randf_range(-1.0, 1.0)
+		lp += alpha * (white - lp)
+		var thump_freq := lerpf(115.0, 72.0, u)
+		thump_phase += TAU * thump_freq / _MIX_RATE
+		var thump := sin(thump_phase) * 0.28 * pow(doppler, 1.2)
+		var env := pow(doppler, 1.5) * clampf((dur - t) / 0.03, 0.0, 1.0)
+		samples[i] = clampf((lp * 1.9 + thump) * env * 0.78, -1.0, 1.0)
+	return _make_wav(samples)
