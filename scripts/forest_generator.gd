@@ -1,17 +1,22 @@
 @tool
 extends Node3D
-## Stylized 360-degree hunting valley: wrap-around multi-archetype forest, perimeter hills,
-## glossy low-poly duck pond with reeds and sandy shoreline, and dense ground clutter.
+## Stylized 360-degree hunting valley: sculpted low-poly terrain, foreground cove pond with
+## weathered wooden pier, bobbing decoys, reeds, sky/cloud reflections, wrap-around multi-archetype
+## forest, perimeter hills, dense foreground foliage, and ambient pond insects.
 
 const _VALLEY_CENTER_Z: float = -55.0
 const _BLIND_SPOT := Vector2(0.0, 6.0)
-const _POND_CENTER := Vector2(0.0, -37.0)
-const _POND_RADII := Vector2(23.0, 10.5)
+const _POND_CENTER := Vector2(0.0, -22.5)
+const _POND_RADII := Vector2(20.0, 10.6)
+const _WATER_Y: float = -0.22
+const _PIER_ANGLE: float = 2.12
+const _PIER_LENGTH: float = 5.2
+const _PIER_WIDTH: float = 1.85
 const _FRAME_TREES: Array[Vector3] = [
-	Vector3(-32.0, 0.0, -18.0),
-	Vector3(32.0, 0.0, -18.0),
-	Vector3(-36.0, 0.0, -29.0),
-	Vector3(36.0, 0.0, -29.0),
+	Vector3(-34.0, 0.0, -16.0),
+	Vector3(34.0, 0.0, -16.0),
+	Vector3(-38.0, 0.0, -29.0),
+	Vector3(38.0, 0.0, -29.0),
 ]
 
 @export_range(0, 1200, 10) var tree_count: int = 620:
@@ -39,34 +44,39 @@ const _FRAME_TREES: Array[Vector3] = [
 		tree_scale_range = value
 		_queue_rebuild()
 
-@export_range(0, 400, 5) var bush_count: int = 110:
+@export_range(0, 400, 5) var bush_count: int = 135:
 	set(value):
 		bush_count = clampi(value, 0, 400)
 		_queue_rebuild()
 
-@export_range(0, 200, 5) var boulder_count: int = 75:
+@export_range(0, 200, 5) var boulder_count: int = 95:
 	set(value):
 		boulder_count = clampi(value, 0, 200)
 		_queue_rebuild()
 
-@export_range(0, 100, 2) var log_count: int = 28:
+@export_range(0, 100, 2) var log_count: int = 34:
 	set(value):
 		log_count = clampi(value, 0, 100)
 		_queue_rebuild()
 
-@export_range(0, 1500, 25) var grass_count: int = 750:
+@export_range(0, 2500, 25) var grass_count: int = 1350:
 	set(value):
-		grass_count = clampi(value, 0, 1500)
+		grass_count = clampi(value, 0, 2500)
 		_queue_rebuild()
 
-@export_range(0, 600, 10) var wildflower_count: int = 280:
+@export_range(0, 600, 10) var fern_count: int = 240:
 	set(value):
-		wildflower_count = clampi(value, 0, 600)
+		fern_count = clampi(value, 0, 600)
 		_queue_rebuild()
 
-@export_range(0, 350, 5) var reed_count: int = 165:
+@export_range(0, 800, 10) var wildflower_count: int = 420:
 	set(value):
-		reed_count = clampi(value, 0, 350)
+		wildflower_count = clampi(value, 0, 800)
+		_queue_rebuild()
+
+@export_range(0, 450, 5) var reed_count: int = 220:
+	set(value):
+		reed_count = clampi(value, 0, 450)
 		_queue_rebuild()
 
 @export var forest_seed: int = 7:
@@ -88,6 +98,9 @@ static var _foliage_shader: Shader
 static var _water_shader: Shader
 
 var _rebuild_queued: bool = false
+var _decoys: Array[Dictionary] = []
+var _insects: Array[Dictionary] = []
+var _anim_time: float = 0.0
 
 
 func _ready() -> void:
@@ -96,6 +109,63 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_rebuild_queued = false
+	_decoys.clear()
+	_insects.clear()
+
+
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
+	if _decoys.is_empty() and _insects.is_empty():
+		return
+	_anim_time += delta
+	for entry in _decoys:
+		var node: Node3D = entry["node"]
+		var base_pos: Vector3 = entry["base_pos"]
+		var base_yaw: float = entry["base_yaw"]
+		var phase: float = entry["phase"]
+		var bob := sin(_anim_time * 1.45 + phase) * 0.022 + cos(_anim_time * 0.92 + phase * 1.7) * 0.008
+		node.position = Vector3(
+			base_pos.x + sin(_anim_time * 0.45 + phase) * 0.04,
+			base_pos.y + bob,
+			base_pos.z + cos(_anim_time * 0.38 + phase * 1.3) * 0.04
+		)
+		node.rotation = Vector3(
+			sin(_anim_time * 1.25 + phase * 0.9) * 0.052,
+			base_yaw + sin(_anim_time * 0.34 + phase) * 0.14,
+			cos(_anim_time * 1.6 + phase * 1.1) * 0.048
+		)
+
+	for entry in _insects:
+		var root: Node3D = entry["node"]
+		var center: Vector3 = entry["center"]
+		var radii: Vector2 = entry["radii"]
+		var speed: float = entry["speed"]
+		var phase: float = entry["phase"]
+		var bob_amp: float = entry["bob_amp"]
+		var flap_speed: float = entry["flap_speed"]
+		var flap_amp: float = entry["flap_amp"]
+		var wing_l: Node3D = entry["wing_l"]
+		var wing_r: Node3D = entry["wing_r"]
+
+		var t := _anim_time * speed + phase
+		var pos := Vector3(
+			center.x + sin(t) * radii.x,
+			center.y + sin(t * 2.1 + phase * 0.7) * bob_amp,
+			center.z + sin(t * 2.0 + 0.5) * radii.y
+		)
+		var vel := Vector3(
+			cos(t) * radii.x * speed,
+			cos(t * 2.1 + phase * 0.7) * bob_amp * speed * 2.1,
+			cos(t * 2.0 + 0.5) * radii.y * speed * 2.0
+		)
+		root.position = pos
+		if Vector2(vel.x, vel.z).length_squared() > 0.0001:
+			root.rotation.y = atan2(-vel.x, -vel.z)
+		root.rotation.x = clampf(vel.y * 0.25, -0.35, 0.35)
+		var flap := sin(_anim_time * flap_speed + phase) * flap_amp
+		wing_l.rotation.z = flap
+		wing_r.rotation.z = -flap
 
 
 func _queue_rebuild() -> void:
@@ -109,6 +179,8 @@ func _rebuild() -> void:
 	_rebuild_queued = false
 	if not is_inside_tree():
 		return
+	_decoys.clear()
+	_insects.clear()
 	var leftover := get_children()
 	for child in leftover:
 		remove_child(child)
@@ -121,6 +193,7 @@ func _rebuild() -> void:
 	var bark_mat := _mat(Color(0.29, 0.19, 0.11))
 	var heartwood_mat := _mat(Color(0.55, 0.42, 0.28))
 	var rock_mat := _mat(Color(0.42, 0.41, 0.38))
+	var pebble_mat := _mat(Color(0.47, 0.45, 0.42), 0.88)
 	var moss_mat := _mat(Color(0.23, 0.39, 0.16))
 	var cattail_mat := _mat(Color(0.29, 0.17, 0.09))
 	var lily_mat := _mat(Color(0.23, 0.47, 0.20))
@@ -131,13 +204,17 @@ func _rebuild() -> void:
 	var leaf_gold_mat := _foliage_mat(Color(0.76, 0.54, 0.18), wind_sway_strength * 0.90, 1.2, 2.5)
 	var leaf_russet_mat := _foliage_mat(Color(0.64, 0.31, 0.15), wind_sway_strength * 0.90, 1.2, 2.5)
 	var bush_mat := _foliage_mat(Color(0.26, 0.45, 0.18), wind_sway_strength * 0.36, 0.12, 0.7)
-	var grass_mat := _foliage_mat(Color(0.29, 0.47, 0.17), wind_sway_strength * 0.44, 0.0, 0.45)
-	var reed_mat := _foliage_mat(Color(0.29, 0.41, 0.18), wind_sway_strength * 0.68, 0.05, 1.3)
+	var grass_mat := _foliage_mat(Color(0.28, 0.48, 0.17), wind_sway_strength * 0.45, 0.0, 0.48)
+	var fern_mat := _foliage_mat(Color(0.14, 0.35, 0.11), wind_sway_strength * 0.38, 0.02, 0.55)
+	var reed_mat := _foliage_mat(Color(0.29, 0.42, 0.18), wind_sway_strength * 0.68, 0.05, 1.3)
 	var yellow_petal_mat := _foliage_mat(Color(0.96, 0.83, 0.28), wind_sway_strength * 0.40, 0.0, 0.40)
 	var white_petal_mat := _foliage_mat(Color(0.98, 0.97, 0.93), wind_sway_strength * 0.40, 0.0, 0.40)
 
+	_build_terrain()
 	_build_perimeter_hills()
-	_build_pond()
+	_build_pond_water()
+	_build_wooden_pier()
+	_build_decoys(rng)
 
 	var tall_pines: Array[Transform3D] = []
 	var spruces: Array[Transform3D] = []
@@ -166,7 +243,8 @@ func _rebuild() -> void:
 			leaves_russet.append(xform)
 
 	for i in _FRAME_TREES.size():
-		var fspot := _FRAME_TREES[i]
+		var ft: Vector3 = _FRAME_TREES[i]
+		var fspot := Vector3(ft.x, terrain_height_at(ft.x, ft.z) - 0.14, ft.z)
 		var fx := _placed(fspot, rng.randf_range(-0.4, 0.4), rng.randf_range(1.12, 1.32))
 		if i % 2 == 0:
 			tall_pines.append(fx)
@@ -179,34 +257,63 @@ func _rebuild() -> void:
 		bushes.append(_placed(bspot, rng.randf_range(0.0, TAU), rng.randf_range(0.8, 1.4)))
 
 	var boulders: Array[Transform3D] = []
+	var hero_boulders: Array[Vector2] = [
+		Vector2(-14.8, -11.5),
+		Vector2(14.5, -12.8),
+		Vector2(-7.8, -4.5),
+		Vector2(8.6, -5.2),
+		Vector2(-19.5, -24.0),
+		Vector2(19.2, -23.5),
+	]
+	for hb in hero_boulders:
+		var hpos := Vector3(hb.x, terrain_height_at(hb.x, hb.y) - 0.12, hb.y)
+		var squash := Vector3(rng.randf_range(0.95, 1.35), rng.randf_range(0.65, 0.95), rng.randf_range(0.90, 1.30))
+		boulders.append(_placed(hpos, rng.randf_range(0.0, TAU), rng.randf_range(0.9, 1.25), squash))
 	for _i in boulder_count:
-		var rspot := _sample_dry_spot(rng, false)
+		var rspot := _sample_dry_spot(rng, true)
+		rspot.y -= 0.10
 		var squash := Vector3(rng.randf_range(0.85, 1.45), rng.randf_range(0.60, 1.05), rng.randf_range(0.80, 1.35))
 		boulders.append(_placed(rspot, rng.randf_range(0.0, TAU), rng.randf_range(0.85, 1.35), squash))
 
 	var logs: Array[Transform3D] = []
+	var hero_logs: Array[Vector3] = [
+		Vector3(-9.2, 0.0, -7.8),
+		Vector3(10.8, 0.0, -9.2),
+		Vector3(16.4, 0.0, -17.5),
+	]
+	for hl in hero_logs:
+		var lpos := Vector3(hl.x, terrain_height_at(hl.x, hl.z) - 0.06, hl.z)
+		logs.append(_placed(lpos, rng.randf_range(-0.6, 0.6), 1.0, Vector3(0.95, 0.95, 0.95)))
 	for _i in log_count:
 		var lspot := _sample_dry_spot(rng, true)
+		lspot.y -= 0.06
 		var lscale := Vector3(rng.randf_range(0.8, 1.35), rng.randf_range(0.85, 1.15), rng.randf_range(0.85, 1.15))
 		logs.append(_placed(lspot, rng.randf_range(0.0, TAU), 1.0, lscale))
 
 	var grass: Array[Transform3D] = []
 	for _i in grass_count:
-		var gspot := _sample_meadow_spot(rng)
-		var gscale := Vector3(rng.randf_range(0.75, 1.35), rng.randf_range(0.70, 1.30), rng.randf_range(0.75, 1.35))
+		var gspot := _sample_meadow_spot(rng, true)
+		var gscale := Vector3(rng.randf_range(0.75, 1.40), rng.randf_range(0.70, 1.32), rng.randf_range(0.75, 1.40))
 		grass.append(_placed(gspot, rng.randf_range(0.0, TAU), 1.0, gscale))
+
+	var ferns: Array[Transform3D] = []
+	for _i in fern_count:
+		var fspot := _sample_meadow_spot(rng, true)
+		var fscale := Vector3(rng.randf_range(0.80, 1.38), rng.randf_range(0.75, 1.25), rng.randf_range(0.80, 1.38))
+		ferns.append(_placed(fspot, rng.randf_range(0.0, TAU), 1.0, fscale))
 
 	var yellow_flowers: Array[Transform3D] = []
 	var white_flowers: Array[Transform3D] = []
-	var patch_centers := _generate_flower_patches(rng, 18)
+	var patch_centers := _generate_flower_patches(rng, 22)
 	for i in wildflower_count:
-		var center := patch_centers[i % patch_centers.size()]
+		var center: Vector2 = patch_centers[i % patch_centers.size()]
 		var ang := rng.randf_range(0.0, TAU)
-		var rad := rng.randf_range(0.2, 4.2)
+		var rad := rng.randf_range(0.2, 4.0)
 		var cand := Vector2(center.x + cos(ang) * rad, center.y + sin(ang) * rad)
 		if not _is_dry_meadow(cand):
 			continue
-		var xf := _placed(Vector3(cand.x, 0.0, cand.y), rng.randf_range(0.0, TAU), rng.randf_range(0.85, 1.35))
+		var y := terrain_height_at(cand.x, cand.y) - 0.03
+		var xf := _placed(Vector3(cand.x, y, cand.y), rng.randf_range(0.0, TAU), rng.randf_range(0.85, 1.35))
 		if i % 2 == 0:
 			yellow_flowers.append(xf)
 		else:
@@ -214,8 +321,9 @@ func _rebuild() -> void:
 
 	var reeds: Array[Transform3D] = []
 	var shore_rocks: Array[Transform3D] = []
+	var shore_pebbles: Array[Transform3D] = []
 	var lily_pads: Array[Transform3D] = []
-	_scatter_pond_props(rng, reeds, shore_rocks, lily_pads)
+	_scatter_pond_props(rng, reeds, shore_rocks, shore_pebbles, lily_pads)
 
 	_add_instances("TallPines", _tall_pine_mesh(trunk_mat, pine_mat), tall_pines, true)
 	_add_instances("Spruces", _spruce_mesh(trunk_mat, spruce_mat), spruces, true)
@@ -226,18 +334,28 @@ func _rebuild() -> void:
 	_add_instances("Boulders", _boulder_mesh(rock_mat, moss_mat), boulders, true)
 	_add_instances("FallenLogs", _log_mesh(bark_mat, heartwood_mat, moss_mat), logs, true)
 	_add_instances("GrassTufts", _grass_mesh(grass_mat), grass, false)
+	_add_instances("Ferns", _fern_mesh(fern_mat), ferns, false)
 	_add_instances("WildflowersYellow", _wildflower_mesh(reed_mat, yellow_petal_mat), yellow_flowers, false)
 	_add_instances("WildflowersWhite", _wildflower_mesh(reed_mat, white_petal_mat), white_flowers, false)
 	_add_instances("Reeds", _reed_mesh(reed_mat, cattail_mat), reeds, false)
-	_add_instances("ShoreRocks", _shore_rock_mesh(rock_mat), shore_rocks, false)
+	_add_instances("ShoreRocks", _shore_rock_mesh(rock_mat), shore_rocks, true)
+	_add_instances("ShorePebbles", _pebble_mesh(pebble_mat), shore_pebbles, false)
 	_add_instances("LilyPads", _lily_pad_mesh(lily_mat), lily_pads, false)
 
-
-func _pond_scale_at(angle: float) -> float:
-	return 1.0 + 0.10 * sin(angle * 2.0 + 0.6) + 0.07 * cos(angle * 3.0 - 0.4) + 0.04 * sin(angle * 5.0)
+	_build_ambient_insects(rng)
 
 
-func _pond_point(angle: float, radial_scale: float, y: float) -> Vector3:
+static func _pond_scale_at(angle: float) -> float:
+	return (
+		1.0
+		+ 0.11 * sin(angle * 2.0 + 0.55)
+		+ 0.08 * cos(angle * 3.0 - 0.75)
+		+ 0.055 * sin(angle * 4.0 + 1.2)
+		- 0.04 * cos(angle * 5.0 - 0.3)
+	)
+
+
+static func _pond_point(angle: float, radial_scale: float, y: float) -> Vector3:
 	var contour := _pond_scale_at(angle) * radial_scale
 	return Vector3(
 		_POND_CENTER.x + cos(angle) * _POND_RADII.x * contour,
@@ -246,13 +364,76 @@ func _pond_point(angle: float, radial_scale: float, y: float) -> Vector3:
 	)
 
 
-func _pond_norm_dist(pos: Vector2) -> float:
+static func _pond_norm_dist(pos: Vector2) -> float:
 	var delta := pos - _POND_CENTER
 	var angle := atan2(delta.y / _POND_RADII.y, delta.x / _POND_RADII.x)
 	var contour := _pond_scale_at(angle)
 	var nx := delta.x / (_POND_RADII.x * contour)
 	var nz := delta.y / (_POND_RADII.y * contour)
 	return sqrt(nx * nx + nz * nz)
+
+
+static func _dist_to_segment_2d(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq <= 0.00001:
+		return p.distance_to(a)
+	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+static func _pier_endpoints() -> Array[Vector3]:
+	var bank := _pond_point(_PIER_ANGLE, 1.18, 0.0)
+	var target := _pond_point(_PIER_ANGLE, 0.45, 0.0)
+	var dir := (target - bank)
+	dir.y = 0.0
+	dir = dir.normalized()
+	var tip := bank + dir * _PIER_LENGTH
+	return [bank, tip]
+
+
+static func _near_pier(pos: Vector2, margin: float) -> bool:
+	var pts: Array[Vector3] = _pier_endpoints()
+	var p0: Vector3 = pts[0]
+	var p1: Vector3 = pts[1]
+	return _dist_to_segment_2d(pos, Vector2(p0.x, p0.z), Vector2(p1.x, p1.z)) < (_PIER_WIDTH * 0.5 + margin)
+
+
+static func terrain_height_at(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var stand_dist := _dist_to_segment_2d(p, Vector2(0.0, -1.2), Vector2(0.0, 6.8))
+	var stand_blend := smoothstep(4.5, 11.5, stand_dist)
+	if stand_blend <= 0.001:
+		return 0.0
+
+	var roll_small := 0.48 * sin(x * 0.048 + 0.4) * cos(z * 0.052 - 0.3)
+	var roll_med := 0.55 * sin((x * 0.025 + z * 0.031) + 1.1) + 0.32 * cos(x * 0.075 - z * 0.068)
+	var corridor_damp := 1.0
+	if z >= -58.0 and z <= 12.0 and absf(x) < 34.0:
+		corridor_damp = lerpf(0.32, 1.0, smoothstep(14.0, 34.0, absf(x)))
+
+	var nx := x / 172.0
+	var nz := (z - _VALLEY_CENTER_Z) / 118.0
+	var valley_r := sqrt(nx * nx + nz * nz)
+	var bowl_rise := smoothstep(0.68, 1.15, valley_r) * 4.4
+
+	var meadow_h := (roll_small + roll_med) * corridor_damp + bowl_rise
+
+	var d := _pond_norm_dist(p)
+	var base_h := meadow_h
+	if d <= 0.74:
+		base_h = -0.82
+	elif d <= 0.94:
+		base_h = lerpf(-0.82, -0.36, smoothstep(0.74, 0.94, d))
+	elif d <= 1.00:
+		base_h = lerpf(-0.36, _WATER_Y, smoothstep(0.94, 1.00, d))
+	elif d <= 1.15:
+		base_h = lerpf(_WATER_Y, 0.06, smoothstep(1.00, 1.15, d))
+	elif d <= 1.48:
+		var bank_h := lerpf(0.06, 0.14, smoothstep(1.15, 1.32, d))
+		base_h = lerpf(bank_h, meadow_h, smoothstep(1.15, 1.48, d))
+
+	return base_h * stand_blend
 
 
 func _inside_valley_ring(pos: Vector2) -> bool:
@@ -266,21 +447,25 @@ func _inside_valley_ring(pos: Vector2) -> bool:
 func _in_clearing_corridor(pos: Vector2) -> bool:
 	if pos.distance_to(_BLIND_SPOT) < 12.5:
 		return true
-	if pos.y >= -6.0 and pos.y <= 18.0 and absf(pos.x) < 17.5:
+	if pos.y >= -6.0 and pos.y <= 18.0 and absf(pos.x) < 18.0:
 		return true
 	if pos.y >= -58.0 and pos.y < -6.0:
 		var scallop := sin(pos.y * 0.14) * 3.8 + cos(pos.x * 0.11) * 2.2
-		if absf(pos.x) < 32.0 + scallop:
+		if absf(pos.x) < 31.0 + scallop:
 			return true
-	return _pond_norm_dist(pos) < 1.25
+	if _near_pier(pos, 2.5):
+		return true
+	return _pond_norm_dist(pos) < 1.24
 
 
 func _is_dry_meadow(pos: Vector2) -> bool:
 	if not _inside_valley_ring(pos):
 		return false
-	if pos.distance_to(_BLIND_SPOT) < 4.0:
+	if pos.distance_to(_BLIND_SPOT) < 4.2:
 		return false
-	return _pond_norm_dist(pos) >= 1.18
+	if _near_pier(pos, 1.95):
+		return false
+	return _pond_norm_dist(pos) >= 1.16
 
 
 func _sample_tree_spot(rng: RandomNumberGenerator, occupied: Array[Vector2]) -> Vector3:
@@ -298,40 +483,42 @@ func _sample_tree_spot(rng: RandomNumberGenerator, occupied: Array[Vector2]) -> 
 				break
 		if clear:
 			occupied.append(cand)
-			return Vector3(cand.x, 0.0, cand.y)
+			var y := terrain_height_at(cand.x, cand.y) - 0.14
+			return Vector3(cand.x, y, cand.y)
 	return Vector3.INF
 
 
 func _sample_dry_spot(rng: RandomNumberGenerator, prefer_margin: bool) -> Vector3:
-	for _attempt in 20:
-		var cand := Vector2(
-			rng.randf_range(-135.0, 135.0),
-			rng.randf_range(-130.0, 26.0)
-		)
-		if prefer_margin and _attempt < 12 and rng.randf() < 0.6:
-			cand = Vector2(rng.randf_range(-56.0, 56.0), rng.randf_range(-78.0, 12.0))
-		if _is_dry_meadow(cand):
-			return Vector3(cand.x, 0.0, cand.y)
-	return Vector3(38.0, 0.0, -24.0)
-
-
-func _sample_meadow_spot(rng: RandomNumberGenerator) -> Vector3:
-	for _attempt in 16:
-		var focus_clearing := rng.randf() < 0.68
+	for _attempt in 24:
 		var cand: Vector2
-		if focus_clearing:
-			cand = Vector2(rng.randf_range(-42.0, 42.0), rng.randf_range(-72.0, 14.0))
+		if prefer_margin and _attempt < 15 and rng.randf() < 0.72:
+			cand = Vector2(rng.randf_range(-44.0, 44.0), rng.randf_range(-52.0, 10.0))
+		else:
+			cand = Vector2(rng.randf_range(-132.0, 132.0), rng.randf_range(-128.0, 26.0))
+		if _is_dry_meadow(cand):
+			return Vector3(cand.x, terrain_height_at(cand.x, cand.y) - 0.05, cand.y)
+	return Vector3(34.0, terrain_height_at(34.0, -20.0) - 0.05, -20.0)
+
+
+func _sample_meadow_spot(rng: RandomNumberGenerator, foreground_heavy: bool = true) -> Vector3:
+	for _attempt in 20:
+		var roll := rng.randf()
+		var cand: Vector2
+		if foreground_heavy and roll < 0.56:
+			cand = Vector2(rng.randf_range(-34.0, 34.0), rng.randf_range(-42.0, 8.0))
+		elif roll < 0.84:
+			cand = Vector2(rng.randf_range(-52.0, 52.0), rng.randf_range(-74.0, 16.0))
 		else:
 			cand = Vector2(rng.randf_range(-120.0, 120.0), rng.randf_range(-120.0, 24.0))
 		if _is_dry_meadow(cand):
-			return Vector3(cand.x, 0.0, cand.y)
-	return Vector3(26.0, 0.0, -16.0)
+			return Vector3(cand.x, terrain_height_at(cand.x, cand.y) - 0.04, cand.y)
+	return Vector3(24.0, terrain_height_at(24.0, -14.0) - 0.04, -14.0)
 
 
 func _generate_flower_patches(rng: RandomNumberGenerator, count: int) -> Array[Vector2]:
 	var patches: Array[Vector2] = []
 	for _i in count:
-		var spot := _sample_meadow_spot(rng)
+		var spot := _sample_meadow_spot(rng, true)
 		patches.append(Vector2(spot.x, spot.z))
 	return patches
 
@@ -340,38 +527,190 @@ func _scatter_pond_props(
 	rng: RandomNumberGenerator,
 	reeds: Array[Transform3D],
 	shore_rocks: Array[Transform3D],
+	shore_pebbles: Array[Transform3D],
 	lily_pads: Array[Transform3D]
 ) -> void:
-	var clump_count := 18
+	var clump_count := 20
 	var clump_angles: Array[float] = []
 	for c in clump_count:
-		var base_ang := (TAU * float(c) / float(clump_count)) + rng.randf_range(-0.14, 0.14)
-		# Keep a slight open view gap directly toward the front-center bank for clear water sightlines.
-		if absf(wrapf(base_ang - PI * 0.5, -PI, PI)) < 0.22 and rng.randf() < 0.6:
+		var base_ang := (TAU * float(c) / float(clump_count)) + rng.randf_range(-0.12, 0.12)
+		# Keep the view corridor straight out over the cove open.
+		if absf(wrapf(base_ang - PI * 0.5, -PI, PI)) < 0.24 and rng.randf() < 0.65:
 			continue
 		clump_angles.append(base_ang)
 
-	for i in reed_count:
-		if clump_angles.is_empty():
-			break
-		var ang := clump_angles[i % clump_angles.size()] + rng.randf_range(-0.11, 0.11)
-		var radial := rng.randf_range(0.94, 1.12)
-		var pt := _pond_point(ang, radial, 0.04)
+	var placed_reeds := 0
+	var attempts := 0
+	while placed_reeds < reed_count and attempts < reed_count * 4 and not clump_angles.is_empty():
+		attempts += 1
+		var ang: float = clump_angles[attempts % clump_angles.size()] + rng.randf_range(-0.12, 0.12)
+		var radial := rng.randf_range(0.91, 1.12)
+		var pt := _pond_point(ang, radial, 0.0)
+		if _near_pier(Vector2(pt.x, pt.z), 1.5):
+			continue
+		pt.y = minf(terrain_height_at(pt.x, pt.z), _WATER_Y - 0.04) - 0.05
 		var rscale := Vector3(rng.randf_range(0.85, 1.3), rng.randf_range(0.82, 1.25), rng.randf_range(0.85, 1.3))
 		reeds.append(_placed(pt, rng.randf_range(0.0, TAU), 1.0, rscale))
+		placed_reeds += 1
 
-	for _i in 45:
+	var placed_rocks := 0
+	attempts = 0
+	while placed_rocks < 60 and attempts < 180:
+		attempts += 1
 		var ang := rng.randf_range(0.0, TAU)
 		var radial := rng.randf_range(0.95, 1.16)
-		var pt := _pond_point(ang, radial, 0.05)
-		var s := Vector3(rng.randf_range(0.8, 1.6), rng.randf_range(0.55, 1.05), rng.randf_range(0.75, 1.45))
-		shore_rocks.append(_placed(pt, rng.randf_range(0.0, TAU), rng.randf_range(0.75, 1.25), s))
+		var pt := _pond_point(ang, radial, 0.0)
+		if _near_pier(Vector2(pt.x, pt.z), 1.4):
+			continue
+		pt.y = terrain_height_at(pt.x, pt.z) - 0.05
+		var s := Vector3(rng.randf_range(0.8, 1.55), rng.randf_range(0.55, 1.05), rng.randf_range(0.75, 1.45))
+		shore_rocks.append(_placed(pt, rng.randf_range(0.0, TAU), rng.randf_range(0.7, 1.2), s))
+		placed_rocks += 1
 
-	for _i in 28:
+	var placed_pebbles := 0
+	attempts = 0
+	while placed_pebbles < 115 and attempts < 280:
+		attempts += 1
 		var ang := rng.randf_range(0.0, TAU)
-		var radial := rng.randf_range(0.50, 0.88)
-		var pt := _pond_point(ang, radial, 0.095)
-		lily_pads.append(_placed(pt, rng.randf_range(0.0, TAU), rng.randf_range(0.8, 1.35)))
+		var radial := rng.randf_range(0.97, 1.15)
+		var pt := _pond_point(ang, radial, 0.0)
+		if _near_pier(Vector2(pt.x, pt.z), 1.3):
+			continue
+		pt.y = terrain_height_at(pt.x, pt.z) - 0.02
+		var pscale := Vector3(rng.randf_range(0.75, 1.5), rng.randf_range(0.45, 0.85), rng.randf_range(0.75, 1.4))
+		shore_pebbles.append(_placed(pt, rng.randf_range(0.0, TAU), rng.randf_range(0.65, 1.25), pscale))
+		placed_pebbles += 1
+
+	var placed_lilies := 0
+	attempts = 0
+	while placed_lilies < 34 and attempts < 120:
+		attempts += 1
+		var ang := rng.randf_range(0.0, TAU)
+		var radial := rng.randf_range(0.44, 0.89)
+		var pt := _pond_point(ang, radial, _WATER_Y + 0.012)
+		if _near_pier(Vector2(pt.x, pt.z), 1.5):
+			continue
+		lily_pads.append(_placed(pt, rng.randf_range(0.0, TAU), rng.randf_range(0.78, 1.32)))
+		placed_lilies += 1
+
+
+func _build_terrain() -> void:
+	var xs := PackedFloat32Array([-235.0, -195.0, -155.0, -120.0, -90.0, -68.0, -50.0, -38.0])
+	for ix in range(-32, 33, 2):
+		xs.append(float(ix))
+	xs.append_array(PackedFloat32Array([38.0, 50.0, 68.0, 90.0, 120.0, 155.0, 195.0, 235.0]))
+
+	var zs := PackedFloat32Array([-225.0, -185.0, -150.0, -120.0, -95.0, -75.0, -60.0, -48.0])
+	for iz in range(-40, 11, 2):
+		zs.append(float(iz))
+	zs.append_array(PackedFloat32Array([16.0, 26.0, 42.0, 70.0, 115.0, 175.0]))
+
+	var nx := xs.size()
+	var nz := zs.size()
+	var grid: Array[Vector3] = []
+	grid.resize(nx * nz)
+
+	for iz in nz:
+		var bz: float = zs[iz]
+		for ix in nx:
+			var bx: float = xs[ix]
+			var jx := 0.0
+			var jz := 0.0
+			var edge := (ix <= 1 or ix >= nx - 2 or iz <= 1 or iz >= nz - 2)
+			var in_blind_pad := _dist_to_segment_2d(Vector2(bx, bz), Vector2(0.0, -1.2), Vector2(0.0, 6.8)) <= 7.0
+			if not edge and not in_blind_pad:
+				jx = sin(bx * 1.37 + bz * 0.91) * 0.25
+				jz = cos(bx * 0.83 - bz * 1.49) * 0.25
+			var vx := bx + jx
+			var vz := bz + jz
+			grid[iz * nx + ix] = Vector3(vx, terrain_height_at(vx, vz), vz)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	for iz in nz - 1:
+		for ix in nx - 1:
+			var p00: Vector3 = grid[iz * nx + ix]
+			var p10: Vector3 = grid[iz * nx + (ix + 1)]
+			var p01: Vector3 = grid[(iz + 1) * nx + ix]
+			var p11: Vector3 = grid[(iz + 1) * nx + (ix + 1)]
+			if (ix + iz) % 2 == 0:
+				_emit_terrain_tri(st, p00, p10, p11)
+				_emit_terrain_tri(st, p00, p11, p01)
+			else:
+				_emit_terrain_tri(st, p00, p10, p01)
+				_emit_terrain_tri(st, p10, p11, p01)
+
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.96
+	mat.metallic = 0.0
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, mat)
+
+	var terrain := MeshInstance3D.new()
+	terrain.name = "Terrain"
+	terrain.mesh = mesh
+	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(terrain)
+
+	var body := StaticBody3D.new()
+	body.name = "TerrainBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.add_to_group("terrain_ground")
+	var col := CollisionShape3D.new()
+	col.shape = mesh.create_trimesh_shape()
+	body.add_child(col)
+	terrain.add_child(body)
+
+
+func _emit_terrain_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	var centroid := (a + b + c) / 3.0
+	var jitter := 0.028 * sin(centroid.x * 0.71 + centroid.z * 1.13)
+	var ca := _terrain_vertex_color(a, jitter)
+	var cb := _terrain_vertex_color(b, jitter)
+	var cc := _terrain_vertex_color(c, jitter)
+	_emit_colored_tri(st, a, b, c, ca, cb, cc)
+
+
+func _terrain_vertex_color(v: Vector3, facet_jitter: float) -> Color:
+	var d := _pond_norm_dist(Vector2(v.x, v.z))
+	var silt := Color.html("#384a42")
+	var wet_shore := Color.html("#6e5d47")
+	var sand := Color.html("#b8a67e")
+	var bank_grass := Color.html("#3a642a")
+	var meadow := Color.html("#3e692c")
+	var sunlit_grass := Color.html("#517733")
+	var moss_shade := Color.html("#2f5425")
+	var warm_earth := Color.html("#5b5636")
+
+	var col: Color
+	if d < 0.88:
+		col = silt
+	elif d < 1.01:
+		col = silt.lerp(wet_shore, smoothstep(0.88, 1.01, d))
+	elif d < 1.14:
+		col = wet_shore.lerp(sand, smoothstep(1.01, 1.14, d))
+	elif d < 1.32:
+		col = sand.lerp(bank_grass, smoothstep(1.14, 1.32, d))
+	else:
+		var sun_wave := 0.5 + 0.5 * sin(v.x * 0.085 + 0.7) * cos(v.z * 0.092 - 0.5)
+		var forest_blend := smoothstep(26.0, 74.0, maxf(absf(v.x), absf(v.z + 25.0) * 0.75))
+		var base := bank_grass.lerp(meadow, smoothstep(1.32, 1.65, d))
+		base = base.lerp(sunlit_grass, sun_wave * 0.55)
+		base = base.lerp(moss_shade, forest_blend * 0.52)
+		var soil_patch := smoothstep(0.55, 0.92, sin(v.x * 0.14 - 0.9) * sin(v.z * 0.12 + 0.4))
+		col = base.lerp(warm_earth, soil_patch * 0.28 * forest_blend)
+
+	return Color(
+		clampf(col.r + facet_jitter, 0.0, 1.0),
+		clampf(col.g + facet_jitter * 1.05, 0.0, 1.0),
+		clampf(col.b + facet_jitter * 0.7, 0.0, 1.0)
+	)
 
 
 func _build_perimeter_hills() -> void:
@@ -415,11 +754,9 @@ func _build_hill_ring(
 	for i in segments:
 		var ang := TAU * float(i) / float(segments)
 		var wave_r := 1.0 + 0.055 * sin(ang * 3.0 + seed_phase) + 0.035 * cos(ang * 5.0 - seed_phase)
-		var foot := Vector3(
-			cos(ang) * inner_radii.x * wave_r,
-			-1.0,
-			_VALLEY_CENTER_Z + sin(ang) * inner_radii.y * wave_r
-		)
+		var fx := cos(ang) * inner_radii.x * wave_r
+		var fz := _VALLEY_CENTER_Z + sin(ang) * inner_radii.y * wave_r
+		var foot := Vector3(fx, terrain_height_at(fx, fz) - 2.5, fz)
 		var ridge_wave := 0.5 + 0.30 * sin(ang * 4.0 + seed_phase) + 0.20 * cos(ang * 7.0 - seed_phase * 1.4)
 		# Keep the straight-ahead -Z horizon graceful so sky & clouds frame the targets cleanly.
 		var front_dip := lerpf(1.0, 0.62, maxf(0.0, -sin(ang)))
@@ -434,10 +771,10 @@ func _build_hill_ring(
 
 	for i in segments:
 		var j := (i + 1) % segments
-		var a0 := foot_ring[i]
-		var a1 := foot_ring[j]
-		var b0 := crest_ring[i]
-		var b1 := crest_ring[j]
+		var a0: Vector3 = foot_ring[i]
+		var a1: Vector3 = foot_ring[j]
+		var b0: Vector3 = crest_ring[i]
+		var b1: Vector3 = crest_ring[j]
 		_emit_tri(st, a0, b1, a1, Vector3(0.0, 1.0, 0.0))
 		_emit_tri(st, a0, b0, b1, Vector3(0.0, 1.0, 0.0))
 
@@ -454,75 +791,28 @@ func _build_hill_ring(
 	add_child(mi)
 
 
-func _build_pond() -> void:
-	var segs := 36
-
-	# 1. Sandy/earth shoreline rim around the pond perimeter.
-	var shore_st := SurfaceTool.new()
-	shore_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var shore_scales := PackedFloat32Array([0.85, 1.03, 1.18])
-	var shore_heights := PackedFloat32Array([-0.05, 0.16, 0.01])
-	var shore_colors := PackedColorArray([
-		Color.html("#7d6b52"),
-		Color.html("#c2b280"),
-		Color.html("#695b45"),
-	])
-	var shore_rings: Array[PackedVector3Array] = []
-	for r in shore_scales.size():
-		var ring := PackedVector3Array()
-		for i in segs:
-			var ang := TAU * float(i) / float(segs)
-			var h_jitter := 0.03 * sin(ang * 5.0 + float(r)) if r == 1 else 0.0
-			ring.append(_pond_point(ang, shore_scales[r], shore_heights[r] + h_jitter))
-		shore_rings.append(ring)
-
-	for r in shore_rings.size() - 1:
-		var a := shore_rings[r]
-		var b := shore_rings[r + 1]
-		var ca := shore_colors[r]
-		var cb := shore_colors[r + 1]
-		for i in segs:
-			var j := (i + 1) % segs
-			_emit_colored_tri(shore_st, a[i], b[j], a[j], ca, cb, ca)
-			_emit_colored_tri(shore_st, a[i], b[i], b[j], ca, cb, cb)
-
-	var shore_mesh := shore_st.commit()
-	var shore_mat := StandardMaterial3D.new()
-	shore_mat.vertex_color_use_as_albedo = true
-	shore_mat.roughness = 0.94
-	shore_mat.metallic = 0.0
-	shore_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	if shore_mesh.get_surface_count() > 0:
-		shore_mesh.surface_set_material(0, shore_mat)
-
-	var shore_node := MeshInstance3D.new()
-	shore_node.name = "PondShore"
-	shore_node.mesh = shore_mesh
-	shore_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shore_node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(shore_node)
-
-	# 2. Faceted glossy water surface with gentle wave shimmer.
+func _build_pond_water() -> void:
+	var segs := 48
 	var water_st := SurfaceTool.new()
 	water_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var water_scales := PackedFloat32Array([0.36, 0.72, 1.02])
+	var water_scales := PackedFloat32Array([0.22, 0.46, 0.70, 0.90, 1.07])
 	var water_rings: Array[PackedVector3Array] = []
 	for r in water_scales.size():
 		var ring := PackedVector3Array()
 		for i in segs:
 			var ang := TAU * float(i) / float(segs)
-			var wobble := 0.05 * sin(ang * 7.0 + float(r) * 1.9) if r < 2 else 0.0
-			ring.append(_pond_point(ang, water_scales[r] + wobble, 0.07))
+			var wobble := 0.03 * sin(ang * 7.0 + float(r) * 1.9) if r < water_scales.size() - 1 else 0.0
+			ring.append(_pond_point(ang, water_scales[r] + wobble, _WATER_Y))
 		water_rings.append(ring)
 
-	var center_pt := Vector3(_POND_CENTER.x, 0.07, _POND_CENTER.y)
-	var inner_ring := water_rings[0]
+	var center_pt := Vector3(_POND_CENTER.x, _WATER_Y, _POND_CENTER.y)
+	var inner_ring: PackedVector3Array = water_rings[0]
 	for i in segs:
 		var j := (i + 1) % segs
 		_emit_tri(water_st, center_pt, inner_ring[i], inner_ring[j], Vector3.UP)
 	for r in water_rings.size() - 1:
-		var a := water_rings[r]
-		var b := water_rings[r + 1]
+		var a: PackedVector3Array = water_rings[r]
+		var b: PackedVector3Array = water_rings[r + 1]
 		for i in segs:
 			var j := (i + 1) % segs
 			_emit_tri(water_st, a[i], b[j], a[j], Vector3.UP)
@@ -540,6 +830,299 @@ func _build_pond() -> void:
 	water_node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(water_node)
 
+	var water_body := StaticBody3D.new()
+	water_body.name = "PondWaterBody"
+	water_body.collision_layer = 1
+	water_body.collision_mask = 0
+	water_body.add_to_group("pond_water")
+	var water_col := CollisionShape3D.new()
+	water_col.shape = water_mesh.create_trimesh_shape()
+	water_body.add_child(water_col)
+	water_node.add_child(water_body)
+
+
+func _build_wooden_pier() -> void:
+	var pts: Array[Vector3] = _pier_endpoints()
+	var bank: Vector3 = pts[0]
+	var tip: Vector3 = pts[1]
+	var fwd := Vector3(tip.x - bank.x, 0.0, tip.z - bank.z)
+	var total_len := fwd.length()
+	fwd /= maxf(total_len, 0.001)
+	var yaw := atan2(fwd.x, fwd.z)
+
+	var deck_y := _WATER_Y + 0.36
+	var weathered_mat := _mat(Color.html("#6f5f4d"), 0.90)
+	var bleached_mat := _mat(Color.html("#877763"), 0.88)
+	var piling_mat := _mat(Color.html("#43392e"), 0.94)
+	var iron_mat := _mat(Color.html("#3b3430"), 0.65)
+	var rope_mat := _mat(Color.html("#b39b6e"), 0.95)
+
+	var mesh := ArrayMesh.new()
+
+	# Surface 0: weathered structural wood (stringers, cross-joists, crate)
+	var struct_st := SurfaceTool.new()
+	struct_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sx in PackedFloat32Array([-_PIER_WIDTH * 0.38, _PIER_WIDTH * 0.38]):
+		_append_box(struct_st, Vector3(sx, deck_y - 0.075, total_len * 0.5), Vector3(0.11, 0.12, total_len - 0.16), Vector3.ZERO)
+	for j in 5:
+		var jz := lerpf(0.25, total_len - 0.25, float(j) / 4.0)
+		_append_box(struct_st, Vector3(0.0, deck_y - 0.135, jz), Vector3(_PIER_WIDTH * 0.90, 0.09, 0.11), Vector3.ZERO)
+	# Small weathered wooden supply/decoy crate near front-left corner of pier
+	_append_box(struct_st, Vector3(-0.56, deck_y + 0.19, total_len - 1.15), Vector3(0.46, 0.32, 0.36), Vector3(0.0, 0.18, 0.0))
+	struct_st.commit(mesh)
+
+	# Surface 1: bleached deck planks & shore ramp
+	var plank_st := SurfaceTool.new()
+	plank_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var plank_count := 17
+	var step := total_len / float(plank_count)
+	for p in plank_count:
+		var pz := (float(p) + 0.5) * step
+		var wobble_y := sin(float(p) * 2.1) * 0.005
+		var wobble_yaw := cos(float(p) * 3.7) * 0.018
+		var pw := _PIER_WIDTH + sin(float(p) * 1.9) * 0.05
+		var pt := step * 0.84
+		_append_box(plank_st, Vector3(0.0, deck_y + wobble_y, pz), Vector3(pw, 0.055, pt), Vector3(0.0, wobble_yaw, 0.0))
+	# Shore ramp plank gently meeting the bank earth
+	_append_box(plank_st, Vector3(0.0, deck_y - 0.05, -0.34), Vector3(_PIER_WIDTH * 0.92, 0.055, 0.72), Vector3(-0.18, 0.0, 0.0))
+	plank_st.commit(mesh)
+
+	# Surface 2: dark wet pilings & mooring bollard anchored into pond bed
+	var piling_st := SurfaceTool.new()
+	piling_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var piling_bottom := -1.15
+	for row in 4:
+		var rz := lerpf(0.55, total_len - 0.25, float(row) / 3.0)
+		for side in PackedFloat32Array([-_PIER_WIDTH * 0.44, _PIER_WIDTH * 0.44]):
+			var top := deck_y + (0.28 if row == 3 and side > 0.0 else (0.14 if row >= 2 else 0.02))
+			var ph := top - piling_bottom
+			var tilt := Vector3(sin(float(row) * 2.4 + side) * 0.025, float(row) * 0.3, cos(float(row) * 1.9 - side) * 0.025)
+			_append_cylinder(piling_st, 0.095, 0.088, ph, 7, Transform3D(Basis.from_euler(tilt), Vector3(side, piling_bottom + ph * 0.5, rz)))
+	piling_st.commit(mesh)
+
+	# Surface 3: iron cleat on mooring bollard
+	var iron_st := SurfaceTool.new()
+	iron_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_box(iron_st, Vector3(_PIER_WIDTH * 0.34, deck_y + 0.04, total_len - 0.35), Vector3(0.06, 0.045, 0.22), Vector3.ZERO)
+	iron_st.commit(mesh)
+
+	# Surface 4: coiled dock rope around tall front-right bollard & deck coil
+	var rope_st := SurfaceTool.new()
+	rope_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bollard_x := _PIER_WIDTH * 0.44
+	var bollard_z := total_len - 0.25
+	for wrap in 2:
+		_append_cylinder(rope_st, 0.115, 0.115, 0.038, 8, _lift_at(Vector3(bollard_x, deck_y + 0.10 + float(wrap) * 0.042, bollard_z)))
+	_append_cylinder(rope_st, 0.18, 0.16, 0.05, 8, _lift_at(Vector3(_PIER_WIDTH * 0.22, deck_y + 0.052, total_len - 0.55)))
+	rope_st.commit(mesh)
+
+	if mesh.get_surface_count() >= 5:
+		mesh.surface_set_material(0, weathered_mat)
+		mesh.surface_set_material(1, bleached_mat)
+		mesh.surface_set_material(2, piling_mat)
+		mesh.surface_set_material(3, iron_mat)
+		mesh.surface_set_material(4, rope_mat)
+
+	var pier := MeshInstance3D.new()
+	pier.name = "WoodenPier"
+	pier.mesh = mesh
+	pier.position = Vector3(bank.x, 0.0, bank.z)
+	pier.rotation.y = yaw
+	pier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	pier.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(pier)
+
+	var body := StaticBody3D.new()
+	body.name = "WoodenPierBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.add_to_group("wood_pier")
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(_PIER_WIDTH + 0.15, 0.34, total_len + 0.75)
+	col.shape = box
+	col.position = Vector3(0.0, deck_y - 0.14, (total_len - 0.35) * 0.5)
+	body.add_child(col)
+	pier.add_child(body)
+
+
+func _build_decoys(rng: RandomNumberGenerator) -> void:
+	var drake_mesh := _decoy_mesh(true)
+	var hen_mesh := _decoy_mesh(false)
+	var spots: Array[Dictionary] = [
+		{ "pos": Vector2(-6.8, -17.2), "yaw": 2.45, "drake": true },
+		{ "pos": Vector2(-4.9, -18.8), "yaw": 1.92, "drake": false },
+		{ "pos": Vector2(5.4, -16.8), "yaw": -2.35, "drake": true },
+		{ "pos": Vector2(7.6, -19.2), "yaw": -1.78, "drake": false },
+	]
+	for i in spots.size():
+		var spec: Dictionary = spots[i]
+		var p2: Vector2 = spec["pos"]
+		var base_yaw: float = spec["yaw"]
+		var is_drake: bool = spec["drake"]
+		var base_pos := Vector3(p2.x, _WATER_Y + 0.015, p2.y)
+		var decoy := MeshInstance3D.new()
+		decoy.name = "Decoy%d" % i
+		decoy.mesh = drake_mesh if is_drake else hen_mesh
+		decoy.position = base_pos
+		decoy.rotation.y = base_yaw
+		decoy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		decoy.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		add_child(decoy)
+		_decoys.append({
+			"node": decoy,
+			"base_pos": base_pos,
+			"base_yaw": base_yaw,
+			"phase": rng.randf_range(0.0, TAU),
+		})
+
+
+func _decoy_mesh(is_drake: bool) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var hull_mat := _mat(Color.html("#6e675d") if is_drake else Color.html("#7a634c"), 0.85)
+	var chest_mat := _mat(Color.html("#6c3b28") if is_drake else Color.html("#634f3d"), 0.85)
+	var head_mat := _mat(Color.html("#1d4d32") if is_drake else Color.html("#5a4736"), 0.82)
+	var bill_mat := _mat(Color.html("#bfa442") if is_drake else Color.html("#a8874a"), 0.78)
+	var accent_mat := _mat(Color.html("#eef2ea") if is_drake else Color.html("#3d3025"), 0.86)
+
+	var hull_st := SurfaceTool.new()
+	hull_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_sphere_to(hull_st, 1.0, 7, 4, Transform3D(Basis.from_scale(Vector3(0.16, 0.115, 0.25)), Vector3(0.0, 0.05, -0.02)))
+	var tail := PrismMesh.new()
+	tail.size = Vector3(0.12, 0.09, 0.16)
+	hull_st.append_from(tail, 0, Transform3D(Basis(Vector3.RIGHT, -1.2), Vector3(0.0, 0.11, 0.22)))
+	hull_st.commit(mesh)
+
+	var chest_st := SurfaceTool.new()
+	chest_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_sphere_to(chest_st, 1.0, 6, 4, Transform3D(Basis.from_scale(Vector3(0.135, 0.11, 0.13)), Vector3(0.0, 0.09, -0.17)))
+	_append_cylinder(chest_st, 0.068, 0.056, 0.12, 6, Transform3D(Basis(Vector3.RIGHT, 0.22), Vector3(0.0, 0.20, -0.21)))
+	chest_st.commit(mesh)
+
+	var head_st := SurfaceTool.new()
+	head_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_sphere_to(head_st, 1.0, 7, 4, Transform3D(Basis.from_scale(Vector3(0.068, 0.066, 0.082)), Vector3(0.0, 0.275, -0.24)))
+	head_st.commit(mesh)
+
+	var bill_st := SurfaceTool.new()
+	bill_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_box(bill_st, Vector3(0.0, 0.26, -0.335), Vector3(0.052, 0.026, 0.095), Vector3(0.12, 0.0, 0.0))
+	bill_st.commit(mesh)
+
+	var accent_st := SurfaceTool.new()
+	accent_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if is_drake:
+		_append_cylinder(accent_st, 0.064, 0.060, 0.024, 6, Transform3D(Basis(Vector3.RIGHT, 0.20), Vector3(0.0, 0.225, -0.22)))
+	else:
+		_append_box(accent_st, Vector3(0.0, 0.14, 0.04), Vector3(0.24, 0.04, 0.22), Vector3.ZERO)
+	accent_st.commit(mesh)
+
+	mesh.surface_set_material(0, hull_mat)
+	mesh.surface_set_material(1, chest_mat)
+	mesh.surface_set_material(2, head_mat)
+	mesh.surface_set_material(3, bill_mat)
+	mesh.surface_set_material(4, accent_mat)
+	return mesh
+
+
+func _build_ambient_insects(rng: RandomNumberGenerator) -> void:
+	var df_body_mat := _mat(Color.html("#26828e"), 0.55)
+	var bf_body_mat := _mat(Color.html("#3d2e22"), 0.85)
+	var df_wing_mat := StandardMaterial3D.new()
+	df_wing_mat.albedo_color = Color(0.82, 0.95, 1.0, 0.62)
+	df_wing_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	df_wing_mat.roughness = 0.25
+	df_wing_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var bf_gold_mat := _mat(Color.html("#f2d26b"), 0.82)
+	bf_gold_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bf_amber_mat := _mat(Color.html("#e89c45"), 0.82)
+	bf_amber_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var df_body_mesh := _cylinder(0.012, 0.008, 0.16, 5)
+	var df_wing_l_mesh := _insect_wing_mesh(0.11, 0.036, true, df_wing_mat)
+	var df_wing_r_mesh := _insect_wing_mesh(0.11, 0.036, false, df_wing_mat)
+
+	var bf_body_mesh := _cylinder(0.011, 0.009, 0.08, 4)
+	var bf_gold_l_mesh := _insect_wing_mesh(0.095, 0.075, true, bf_gold_mat)
+	var bf_gold_r_mesh := _insect_wing_mesh(0.095, 0.075, false, bf_gold_mat)
+	var bf_amber_l_mesh := _insect_wing_mesh(0.095, 0.075, true, bf_amber_mat)
+	var bf_amber_r_mesh := _insect_wing_mesh(0.095, 0.075, false, bf_amber_mat)
+
+	var configs: Array[Dictionary] = [
+		{ "pos": Vector3(-12.5, 0.78, -14.2), "radii": Vector2(2.4, 1.6), "dragonfly": true, "speed": 0.95 },
+		{ "pos": Vector3(-6.2, 0.62, -12.6), "radii": Vector2(2.8, 1.5), "dragonfly": true, "speed": 1.05 },
+		{ "pos": Vector3(8.5, 0.72, -13.2), "radii": Vector2(3.1, 1.7), "dragonfly": true, "speed": 0.88 },
+		{ "pos": Vector3(14.8, 0.85, -17.5), "radii": Vector2(2.5, 1.9), "dragonfly": true, "speed": 1.02 },
+		{ "pos": Vector3(-5.2, 0.92, -6.2), "radii": Vector2(1.9, 1.3), "dragonfly": false, "speed": 0.58 },
+		{ "pos": Vector3(6.4, 0.84, -7.4), "radii": Vector2(2.2, 1.4), "dragonfly": false, "speed": 0.52 },
+		{ "pos": Vector3(-13.8, 0.96, -9.8), "radii": Vector2(1.8, 1.5), "dragonfly": false, "speed": 0.62 },
+	]
+
+	for i in configs.size():
+		var cfg: Dictionary = configs[i]
+		var is_df: bool = cfg["dragonfly"]
+		var center: Vector3 = cfg["pos"]
+		var root := Node3D.new()
+		root.name = "AmbientInsect%d" % i
+		root.position = center
+		add_child(root)
+
+		var body := MeshInstance3D.new()
+		body.mesh = df_body_mesh if is_df else bf_body_mesh
+		body.rotation.x = PI * 0.5
+		body.material_override = df_body_mat if is_df else bf_body_mat
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		root.add_child(body)
+
+		var wing_l := MeshInstance3D.new()
+		var wing_r := MeshInstance3D.new()
+		if is_df:
+			wing_l.mesh = df_wing_l_mesh
+			wing_r.mesh = df_wing_r_mesh
+		elif i % 2 == 0:
+			wing_l.mesh = bf_gold_l_mesh
+			wing_r.mesh = bf_gold_r_mesh
+		else:
+			wing_l.mesh = bf_amber_l_mesh
+			wing_r.mesh = bf_amber_r_mesh
+		wing_l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wing_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wing_l.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		wing_r.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		root.add_child(wing_l)
+		root.add_child(wing_r)
+
+		_insects.append({
+			"node": root,
+			"center": center,
+			"radii": cfg["radii"],
+			"speed": cfg["speed"],
+			"phase": rng.randf_range(0.0, TAU),
+			"bob_amp": 0.16 if is_df else 0.24,
+			"flap_speed": 28.0 if is_df else 13.0,
+			"flap_amp": 0.48 if is_df else 0.72,
+			"wing_l": wing_l,
+			"wing_r": wing_r,
+		})
+
+
+func _insect_wing_mesh(span: float, chord: float, is_left: bool, mat: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sign_x := -1.0 if is_left else 1.0
+	var root_f := Vector3(0.0, 0.0, -chord * 0.35)
+	var root_b := Vector3(0.0, 0.0, chord * 0.35)
+	var tip_f := Vector3(sign_x * span, 0.01, -chord * 0.55)
+	var tip_b := Vector3(sign_x * span * 0.85, 0.01, chord * 0.45)
+	_emit_tri(st, root_f, tip_f, tip_b, Vector3.UP)
+	_emit_tri(st, root_f, tip_b, root_b, Vector3.UP)
+	var mesh := st.commit()
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, mat)
+	return mesh
+
 
 func _emit_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, up_hint: Vector3) -> void:
 	var n := (c - a).cross(b - a)
@@ -547,6 +1130,9 @@ func _emit_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, up_hint: Vec
 		return
 	n = n.normalized()
 	if n.dot(up_hint) < 0.0:
+		var tmp := b
+		b = c
+		c = tmp
 		n = -n
 	st.set_normal(n)
 	st.add_vertex(a)
@@ -562,6 +1148,12 @@ func _emit_colored_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: 
 		return
 	n = n.normalized()
 	if n.y < 0.0:
+		var tmp := b
+		b = c
+		c = tmp
+		var tmp_c := cb
+		cb = cc
+		cc = tmp_c
 		n = -n
 	st.set_normal(n)
 	st.set_color(ca)
@@ -687,19 +1279,41 @@ func _log_mesh(bark_mat: Material, heartwood_mat: Material, moss_mat: Material) 
 
 func _grass_mesh(grass_mat: Material) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	var blades: Array[Dictionary] = [
-		{ "pos": Vector3(0.0, 0.18, 0.0), "tilt": Vector3(0.14, 0.2, 0.10), "h": 0.38 },
-		{ "pos": Vector3(-0.08, 0.14, 0.05), "tilt": Vector3(-0.24, 1.3, 0.28), "h": 0.31 },
-		{ "pos": Vector3(0.07, 0.15, -0.05), "tilt": Vector3(0.22, -1.1, -0.25), "h": 0.33 },
-	]
-	for b in blades:
-		var tilt: Vector3 = b["tilt"]
-		var pos: Vector3 = b["pos"]
-		var height: float = b["h"]
-		var basis := Basis.from_euler(tilt)
-		_append(mesh, _cylinder(0.036, 0.005, height, 4), Transform3D(basis, pos))
-	for s in mesh.get_surface_count():
-		mesh.surface_set_material(s, grass_mat)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 6:
+		var ang := (TAU * float(i) / 6.0) + sin(float(i) * 2.1) * 0.18
+		var offset := Vector3(cos(ang) * 0.08, 0.0, sin(ang) * 0.08)
+		var height := 0.29 + 0.13 * (0.5 + 0.5 * cos(float(i) * 1.7))
+		var tilt := Vector3(sin(ang) * 0.28, ang, -cos(ang) * 0.24)
+		var xform := Transform3D(Basis.from_euler(tilt), offset + Vector3(0.0, height * 0.45, 0.0))
+		st.append_from(_cylinder(0.032, 0.004, height, 4), 0, xform)
+	st.commit(mesh)
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, grass_mat)
+	return mesh
+
+
+func _fern_mesh(fern_mat: Material) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var yaw := TAU * float(i) / 7.0 + sin(float(i) * 1.9) * 0.15
+		var dir := Vector3(cos(yaw), 0.0, sin(yaw))
+		var side := Vector3(-sin(yaw), 0.0, cos(yaw))
+		var arch_len := 0.42 + 0.14 * sin(float(i) * 2.7)
+		var p_base := dir * 0.04 + Vector3(0.0, 0.04, 0.0)
+		var p_mid := dir * (arch_len * 0.56) + Vector3(0.0, 0.36, 0.0)
+		var p_tip := dir * arch_len + Vector3(0.0, 0.24, 0.0)
+		var w0 := 0.055
+		var w1 := 0.12
+		_emit_tri(st, p_base - side * w0, p_base + side * w0, p_mid + side * w1, Vector3.UP)
+		_emit_tri(st, p_base - side * w0, p_mid + side * w1, p_mid - side * w1, Vector3.UP)
+		_emit_tri(st, p_mid - side * w1, p_mid + side * w1, p_tip, Vector3.UP)
+	st.commit(mesh)
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, fern_mat)
 	return mesh
 
 
@@ -736,6 +1350,19 @@ func _shore_rock_mesh(rock_mat: Material) -> ArrayMesh:
 	return mesh
 
 
+func _pebble_mesh(pebble_mat: Material) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.append_from(_sphere(0.13, 5, 3), 0, Transform3D(Basis.from_scale(Vector3(1.3, 0.48, 1.0)), Vector3(0.0, 0.05, 0.0)))
+	st.append_from(_sphere(0.09, 5, 3), 0, Transform3D(Basis.from_scale(Vector3(1.1, 0.50, 1.2)), Vector3(0.14, 0.04, 0.07)))
+	st.append_from(_sphere(0.07, 4, 3), 0, Transform3D(Basis.from_scale(Vector3(1.0, 0.55, 0.95)), Vector3(-0.11, 0.035, 0.09)))
+	st.commit(mesh)
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, pebble_mat)
+	return mesh
+
+
 func _lily_pad_mesh(lily_mat: Material) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	_append(mesh, _cylinder(0.38, 0.36, 0.022, 7), Transform3D(Basis.IDENTITY, Vector3.ZERO))
@@ -748,6 +1375,20 @@ func _append(target: ArrayMesh, source: Mesh, xform: Transform3D) -> void:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.append_from(source, 0, xform)
 	tool.commit(target)
+
+
+func _append_box(st: SurfaceTool, pos: Vector3, size: Vector3, euler: Vector3) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	st.append_from(box, 0, Transform3D(Basis.from_euler(euler), pos))
+
+
+func _append_cylinder(st: SurfaceTool, bottom_r: float, top_r: float, height: float, sides: int, xform: Transform3D) -> void:
+	st.append_from(_cylinder(bottom_r, top_r, height, sides), 0, xform)
+
+
+func _append_sphere_to(st: SurfaceTool, radius: float, segments: int, rings: int, xform: Transform3D) -> void:
+	st.append_from(_sphere(radius, segments, rings), 0, xform)
 
 
 func _cylinder(bottom_radius: float, top_radius: float, height: float, sides: int) -> CylinderMesh:
@@ -777,12 +1418,17 @@ func _lift(height: float) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0.0, height, 0.0))
 
 
-func _mat(color: Color) -> StandardMaterial3D:
+func _lift_at(pos: Vector3) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, pos)
+
+
+func _mat(color: Color, roughness: float = 1.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = 1.0
+	material.roughness = roughness
 	material.metallic = 0.0
-	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	if roughness >= 0.96:
+		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return material
 
 
@@ -836,17 +1482,20 @@ func _water_mat() -> ShaderMaterial:
 		shader.code = """
 shader_type spatial;
 
-uniform vec4 shallow_color : source_color = vec4(0.231, 0.510, 0.651, 1.0);
-uniform vec4 deep_color : source_color = vec4(0.145, 0.365, 0.490, 1.0);
-uniform vec2 pond_center = vec2(0.0, -37.0);
-uniform vec2 pond_radii = vec2(23.0, 10.5);
+uniform vec4 shallow_color : source_color = vec4(0.169, 0.431, 0.549, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.098, 0.294, 0.400, 1.0);
+uniform vec4 sky_reflect_color : source_color = vec4(0.76, 0.86, 0.95, 1.0);
+uniform vec2 pond_center = vec2(0.0, -22.5);
+uniform vec2 pond_radii = vec2(20.0, 10.6);
 varying vec3 v_world_pos;
 
 void vertex() {
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float w1 = sin(world_pos.x * 0.55 + TIME * 1.6 + world_pos.z * 0.25);
-	float w2 = cos(world_pos.z * 0.72 - TIME * 1.25 + world_pos.x * 0.18);
-	VERTEX.y += (w1 * 0.6 + w2 * 0.4) * 0.018;
+	vec2 d = (world_pos.xz - pond_center) / pond_radii;
+	float shore_fade = smoothstep(1.04, 0.82, length(d));
+	float w1 = sin(world_pos.x * 0.65 + TIME * 1.65 + world_pos.z * 0.28);
+	float w2 = cos(world_pos.z * 0.82 - TIME * 1.3 + world_pos.x * 0.22);
+	VERTEX.y += (w1 * 0.6 + w2 * 0.4) * 0.014 * shore_fade;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -858,17 +1507,20 @@ void fragment() {
 	NORMAL = fn;
 	vec2 d = (v_world_pos.xz - pond_center) / pond_radii;
 	float radial = clamp(length(d), 0.0, 1.0);
-	ALBEDO = mix(deep_color.rgb, shallow_color.rgb, radial * radial);
-	ROUGHNESS = 0.09;
-	SPECULAR = 0.85;
-	METALLIC = 0.12;
+	float fresnel = pow(1.0 - clamp(dot(fn, VIEW), 0.0, 1.0), 3.0);
+	vec3 base_col = mix(deep_color.rgb, shallow_color.rgb, radial * radial);
+	ALBEDO = mix(base_col, sky_reflect_color.rgb, fresnel * 0.48);
+	ROUGHNESS = 0.12;
+	SPECULAR = 0.88;
+	METALLIC = 0.14;
 }
 """
 		_water_shader = shader
 	var material := ShaderMaterial.new()
 	material.shader = _water_shader
-	material.set_shader_parameter("shallow_color", Color.html("#3b82a6"))
-	material.set_shader_parameter("deep_color", Color.html("#255d7d"))
+	material.set_shader_parameter("shallow_color", Color.html("#2b6e8c"))
+	material.set_shader_parameter("deep_color", Color.html("#194b66"))
+	material.set_shader_parameter("sky_reflect_color", Color(0.76, 0.86, 0.95))
 	material.set_shader_parameter("pond_center", _POND_CENTER)
 	material.set_shader_parameter("pond_radii", _POND_RADII)
 	return material

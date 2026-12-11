@@ -45,6 +45,13 @@ const _PUMP_SLIDE := 0.088
 const _SLEEVE_FOLLOW := 28.0
 const _CUFF_LAG_LIMIT := 0.008
 
+static var _splash_mesh: Mesh
+static var _splash_process_mat: ParticleProcessMaterial
+static var _foam_ring_mesh: Mesh
+static var _dirt_mesh: Mesh
+static var _dirt_process_mat: ParticleProcessMaterial
+static var _dust_puff_mesh: Mesh
+
 var _camera: Camera3D
 var _cooldown: float = 0.0
 var _ads: float = 0.0
@@ -181,6 +188,7 @@ func _fire() -> void:
 	var hit := _cast()
 	if hit.is_empty():
 		GameManager.reset_combo()
+		_handle_surface_miss()
 		return
 	var target := hit["collider"] as Target3D
 	var hit_pos: Vector3 = hit.get("position", target.global_position if target else Vector3.ZERO)
@@ -188,6 +196,7 @@ func _fire() -> void:
 		GameManager.notify_hit()
 	else:
 		GameManager.reset_combo()
+		_handle_surface_miss()
 
 
 func _start_reload() -> void:
@@ -762,3 +771,219 @@ func _ray_origin() -> Vector3:
 
 func _ray_normal() -> Vector3:
 	return -_camera.global_transform.basis.z
+
+
+func _cast_surface() -> Dictionary:
+	if _camera == null:
+		return {}
+	var origin := _ray_origin()
+	var normal := _ray_normal()
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + normal * max_range)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	return _camera.get_world_3d().direct_space_state.intersect_ray(query)
+
+
+func _handle_surface_miss() -> void:
+	var hit := _cast_surface()
+	if hit.is_empty():
+		return
+	var pos: Vector3 = hit["position"]
+	var normal: Vector3 = hit.get("normal", Vector3.UP)
+	var collider: Object = hit.get("collider", null)
+	var is_water := (collider is Node) and ((collider as Node).is_in_group("pond_water") or (collider as Node).name == "PondWaterBody")
+	if is_water:
+		_spawn_water_splash(pos)
+	else:
+		_spawn_dirt_puff(pos, normal)
+
+
+func _spawn_water_splash(impact_pos: Vector3) -> void:
+	_ensure_impact_resources()
+	var container: Node = get_tree().current_scene
+	if container == null:
+		container = get_tree().root
+	if container == null:
+		return
+
+	var particles := GPUParticles3D.new()
+	particles.amount = 22
+	particles.lifetime = 0.62
+	particles.one_shot = true
+	particles.explosiveness = 0.92
+	particles.randomness = 0.28
+	particles.visibility_aabb = AABB(Vector3(-4.0, -2.0, -4.0), Vector3(8.0, 8.0, 8.0))
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.process_material = _splash_process_mat
+	particles.draw_pass_1 = _splash_mesh
+	container.add_child(particles)
+	particles.global_position = impact_pos + Vector3(0.0, 0.04, 0.0)
+	particles.emitting = true
+	particles.restart()
+	get_tree().create_timer(0.95, false).timeout.connect(particles.queue_free)
+
+	for i in 2:
+		var ring := MeshInstance3D.new()
+		ring.mesh = _foam_ring_mesh
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.95, 0.985, 1.0, 0.86 if i == 0 else 0.65)
+		ring.material_override = mat
+		container.add_child(ring)
+		ring.global_position = impact_pos + Vector3(0.0, 0.025 + float(i) * 0.004, 0.0)
+		var start_s := 0.25 if i == 0 else 0.18
+		var end_s := 2.45 if i == 0 else 1.85
+		ring.scale = Vector3(start_s, 0.14, start_s)
+		var tween := ring.create_tween()
+		if i > 0:
+			tween.tween_interval(0.09)
+		tween.tween_property(ring, "scale", Vector3(end_s, 0.12, end_s), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_callback(ring.queue_free)
+
+
+func _spawn_dirt_puff(impact_pos: Vector3, hit_normal: Vector3) -> void:
+	_ensure_impact_resources()
+	var container: Node = get_tree().current_scene
+	if container == null:
+		container = get_tree().root
+	if container == null:
+		return
+
+	var up_dir := hit_normal.normalized() if hit_normal.length_squared() > 0.001 else Vector3.UP
+	var particles := GPUParticles3D.new()
+	particles.amount = 16
+	particles.lifetime = 0.55
+	particles.one_shot = true
+	particles.explosiveness = 0.94
+	particles.randomness = 0.25
+	particles.visibility_aabb = AABB(Vector3(-4.0, -2.0, -4.0), Vector3(8.0, 6.0, 8.0))
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.process_material = _dirt_process_mat
+	particles.draw_pass_1 = _dirt_mesh
+	container.add_child(particles)
+	particles.global_position = impact_pos + up_dir * 0.05
+	particles.emitting = true
+	particles.restart()
+	get_tree().create_timer(0.85, false).timeout.connect(particles.queue_free)
+
+	var puff := MeshInstance3D.new()
+	puff.mesh = _dust_puff_mesh
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	puff.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_mat.roughness = 1.0
+	puff_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	puff_mat.albedo_color = Color(0.62, 0.56, 0.44, 0.48)
+	puff.material_override = puff_mat
+	container.add_child(puff)
+	puff.global_position = impact_pos + up_dir * 0.08
+	puff.scale = Vector3.ONE * 0.24
+	var tween := puff.create_tween()
+	tween.tween_property(puff, "scale", Vector3.ONE * 0.95, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(puff, "global_position", impact_pos + up_dir * 0.48, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(puff_mat, "albedo_color:a", 0.0, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(puff.queue_free)
+
+
+static func _ensure_impact_resources() -> void:
+	if _splash_mesh != null:
+		return
+
+	var splash_mat := StandardMaterial3D.new()
+	splash_mat.vertex_color_use_as_albedo = true
+	splash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	splash_mat.roughness = 0.25
+	var s_mesh := BoxMesh.new()
+	s_mesh.size = Vector3(0.085, 0.14, 0.085)
+	s_mesh.material = splash_mat
+	_splash_mesh = s_mesh
+
+	var splash_colors := Gradient.new()
+	splash_colors.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	splash_colors.colors = PackedColorArray([
+		Color(0.95, 0.99, 1.0, 1.0),
+		Color(0.62, 0.88, 0.96, 1.0),
+		Color(0.45, 0.78, 0.90, 1.0),
+	])
+	var splash_ramp := GradientTexture1D.new()
+	splash_ramp.gradient = splash_colors
+
+	var fade_grad := Gradient.new()
+	fade_grad.offsets = PackedFloat32Array([0.0, 0.65, 1.0])
+	fade_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.9),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var fade_tex := GradientTexture1D.new()
+	fade_tex.gradient = fade_grad
+
+	var spm := ParticleProcessMaterial.new()
+	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	spm.emission_sphere_radius = 0.16
+	spm.direction = Vector3(0.0, 1.0, 0.0)
+	spm.spread = 36.0
+	spm.initial_velocity_min = 4.2
+	spm.initial_velocity_max = 8.4
+	spm.gravity = Vector3(0.0, -14.5, 0.0)
+	spm.scale_min = 0.7
+	spm.scale_max = 1.35
+	spm.color_initial_ramp = splash_ramp
+	spm.color_ramp = fade_tex
+	_splash_process_mat = spm
+
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.24
+	torus.outer_radius = 0.34
+	torus.rings = 14
+	torus.ring_segments = 4
+	_foam_ring_mesh = torus
+
+	var dirt_mat := StandardMaterial3D.new()
+	dirt_mat.vertex_color_use_as_albedo = true
+	dirt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dirt_mat.roughness = 0.96
+	var d_mesh := BoxMesh.new()
+	d_mesh.size = Vector3(0.09, 0.08, 0.09)
+	d_mesh.material = dirt_mat
+	_dirt_mesh = d_mesh
+
+	var dirt_colors := Gradient.new()
+	dirt_colors.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	dirt_colors.offsets = PackedFloat32Array([0.0, 0.45, 0.78])
+	dirt_colors.colors = PackedColorArray([
+		Color(0.42, 0.31, 0.20, 1.0),
+		Color(0.56, 0.45, 0.30, 1.0),
+		Color(0.28, 0.46, 0.18, 1.0),
+	])
+	var dirt_ramp := GradientTexture1D.new()
+	dirt_ramp.gradient = dirt_colors
+
+	var dpm := ParticleProcessMaterial.new()
+	dpm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	dpm.emission_sphere_radius = 0.14
+	dpm.direction = Vector3(0.0, 1.0, 0.0)
+	dpm.spread = 46.0
+	dpm.initial_velocity_min = 2.8
+	dpm.initial_velocity_max = 5.8
+	dpm.gravity = Vector3(0.0, -13.0, 0.0)
+	dpm.angular_velocity_min = -260.0
+	dpm.angular_velocity_max = 260.0
+	dpm.scale_min = 0.65
+	dpm.scale_max = 1.35
+	dpm.color_initial_ramp = dirt_ramp
+	dpm.color_ramp = fade_tex
+	_dirt_process_mat = dpm
+
+	var puff := SphereMesh.new()
+	puff.radius = 0.26
+	puff.height = 0.52
+	puff.radial_segments = 6
+	puff.rings = 4
+	_dust_puff_mesh = puff
