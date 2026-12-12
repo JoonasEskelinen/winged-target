@@ -1,13 +1,23 @@
 @tool
 extends Node3D
-## Flat-shaded low-poly clouds high in the sky that drift smoothly and wrap at the horizon.
+## Flat-shaded low-poly clouds high in the sky. Kept few and soft so the stylized sky shader stays the main cloud layer.
 
-@export_range(4, 24, 1) var cloud_count: int = 12:
+@export_range(2, 16, 1) var cloud_count: int = 6:
 	set(value):
-		cloud_count = clampi(value, 4, 24)
+		cloud_count = clampi(value, 2, 16)
 		_queue_rebuild()
 
-@export var height_range: Vector2 = Vector2(28.0, 46.0):
+@export var cloud_tint: Color = Color(0.93, 0.95, 0.98, 1):
+	set(value):
+		cloud_tint = value
+		_queue_rebuild()
+
+@export_range(0.15, 1.0, 0.01) var cloud_opacity: float = 0.62:
+	set(value):
+		cloud_opacity = clampf(value, 0.15, 1.0)
+		_queue_rebuild()
+
+@export var height_range: Vector2 = Vector2(42.0, 64.0):
 	set(value):
 		height_range = value
 		_queue_rebuild()
@@ -34,6 +44,13 @@ var _time: float = 0.0
 
 func _ready() -> void:
 	_queue_rebuild()
+
+
+func apply_stage_look(count: int, tint: Color, opacity: float, height: Vector2) -> void:
+	cloud_count = count
+	cloud_tint = tint
+	cloud_opacity = opacity
+	height_range = height
 
 
 func _exit_tree() -> void:
@@ -175,8 +192,10 @@ func _append_puff(st: SurfaceTool, center: Vector3, puff_scale: Vector3, segment
 
 func _cloud_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color.html("#f4f7fb")
-	mat.roughness = 0.95
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(cloud_tint.r, cloud_tint.g, cloud_tint.b, cloud_opacity)
+	mat.roughness = 0.96
 	mat.metallic = 0.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	return mat

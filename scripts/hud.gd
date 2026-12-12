@@ -4,7 +4,9 @@ extends Control
 
 const HINT_TEXT := "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 
+@onready var _stage_label: Label = $StageLabel
 @onready var _score_label: Label = $ScoreLabel
+@onready var _stage_banner_label: Label = $StageBannerLabel
 @onready var _combo_label: Label = $ComboLabel
 @onready var _timer_label: Label = $TimerLabel
 @onready var _target_label: Label = $TargetLabel
@@ -25,6 +27,7 @@ const HINT_TEXT := "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 @onready var _sub_banner_label: Label = $SummaryOverlay/Card/VBox/SubBannerLabel
 @onready var _stats_grid: GridContainer = $SummaryOverlay/Card/VBox/StatsGrid
 @onready var _final_score_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/FinalScoreValue
+@onready var _total_score_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/TotalScoreValue
 @onready var _target_score_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/TargetScoreValue
 @onready var _accuracy_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/AccuracyValue
 @onready var _targets_value: Label = $SummaryOverlay/Card/VBox/StatsGrid/TargetsValue
@@ -54,6 +57,7 @@ var _countdown_tween: Tween
 var _timer_tween: Tween
 var _target_tween: Tween
 var _summary_tween: Tween
+var _banner_tween: Tween
 var _summary_card_style: StyleBoxFlat
 
 
@@ -63,7 +67,9 @@ func _ready() -> void:
 	for child in get_children():
 		if child is Control and child != _summary_overlay and child != _pause_overlay:
 			(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_style(_score_label, 32, Color(0.96, 0.94, 0.86))
+	_style(_stage_label, 26, Color(0.78, 0.90, 1.0))
+	_style(_score_label, 28, Color(0.96, 0.94, 0.86))
+	_style(_stage_banner_label, 34, Color(1.0, 0.94, 0.72), 8)
 	_style(_combo_label, 24, Color(1.0, 0.85, 0.30))
 	_style(_timer_label, 34, Color(0.98, 0.96, 0.90))
 	_style(_target_label, 19, Color(0.95, 0.88, 0.68))
@@ -80,6 +86,7 @@ func _ready() -> void:
 	_reload_prompt_label.visible = false
 	_pause_overlay.visible = false
 	_countdown_label.visible = false
+	_stage_banner_label.visible = false
 	_summary_overlay.visible = false
 	_resume_button.pressed.connect(_on_resume_pressed)
 	_pause_menu_button.pressed.connect(_on_main_menu_pressed)
@@ -90,6 +97,8 @@ func _ready() -> void:
 	_save_score_button.pressed.connect(_on_save_score_pressed)
 
 	GameManager.score_changed.connect(_on_score)
+	GameManager.total_score_changed.connect(_on_total_score)
+	GameManager.stage_changed.connect(_on_stage_changed)
 	GameManager.combo_changed.connect(_on_combo)
 	GameManager.score_popup_requested.connect(_on_score_popup)
 	GameManager.ammo_changed.connect(_on_ammo)
@@ -102,11 +111,13 @@ func _ready() -> void:
 	GameManager.target_cleared.connect(_on_target_cleared)
 	GameManager.round_restarted.connect(_on_round_restarted)
 
-	_on_score(GameManager.score)
+	_refresh_stage_heading()
+	_on_score(GameManager.stage_score)
+	_on_total_score(GameManager.total_score)
 	_on_combo(GameManager.combo, false)
 	_on_ammo(GameManager.ammo, GameManager.MAGAZINE_SIZE)
 	_on_time(GameManager.time_left)
-	_refresh_target_label(GameManager.score)
+	_refresh_target_label(GameManager.stage_score)
 	_on_round_state(GameManager.state)
 	if GameManager.state == GameManager.RoundState.COUNTDOWN:
 		_on_countdown_beat(str(maxi(ceili(GameManager.countdown_left), 1)), false)
@@ -114,10 +125,27 @@ func _ready() -> void:
 
 
 func _on_score(new_score: int) -> void:
-	_score_label.text = "SCORE  %06d" % new_score
 	_refresh_target_label(new_score)
+	_refresh_total()
 	if _hud_ready and new_score > 0:
 		_punch(_score_label, true)
+
+
+func _on_total_score(_new_total: int) -> void:
+	_refresh_total()
+
+
+func _on_stage_changed(_stage_number: int, _stage_count: int) -> void:
+	_refresh_stage_heading()
+	_refresh_target_label(GameManager.stage_score)
+
+
+func _refresh_stage_heading() -> void:
+	_stage_label.text = GameManager.stage_counter_text()
+
+
+func _refresh_total() -> void:
+	_score_label.text = "TOTAL: %06d" % GameManager.total_score
 
 
 func _on_combo(new_combo: int, increased: bool) -> void:
@@ -185,6 +213,19 @@ func _on_score_popup(world_pos: Vector3, points: int, tag: String, accent_color:
 func _on_countdown_beat(text: String, is_go: bool) -> void:
 	if _countdown_tween != null and _countdown_tween.is_valid():
 		_countdown_tween.kill()
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	_stage_banner_label.text = GameManager.stage_heading()
+	_stage_banner_label.visible = true
+	_stage_banner_label.modulate = Color.WHITE
+	var banner_size := _stage_banner_label.size if _stage_banner_label.size.x > 0.0 else Vector2(640.0, 70.0)
+	_stage_banner_label.pivot_offset = banner_size * 0.5
+	_stage_banner_label.scale = Vector2(1.12, 1.12)
+	_banner_tween = create_tween().set_parallel(true)
+	_banner_tween.tween_property(_stage_banner_label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_go:
+		_banner_tween.tween_property(_stage_banner_label, "modulate:a", 0.0, 0.36).set_delay(0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_banner_tween.chain().tween_callback(_stage_banner_label.hide)
 	_countdown_label.text = text
 	_countdown_label.add_theme_font_size_override("font_size", 88 if is_go else 98)
 	_countdown_label.add_theme_color_override(
@@ -226,12 +267,12 @@ func _refresh_target_label(current_score: int) -> void:
 		_target_label.text = "TARGET CLEARED!"
 		_target_label.add_theme_color_override("font_color", Color(0.32, 0.98, 0.48))
 	else:
-		_target_label.text = "TARGET  %d / %d" % [current_score, GameManager.target_score]
+		_target_label.text = "STAGE: %d / %d" % [current_score, GameManager.target_score]
 		_target_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.68))
 
 
 func _on_target_cleared() -> void:
-	_refresh_target_label(GameManager.score)
+	_refresh_target_label(GameManager.stage_score)
 	if _target_tween != null and _target_tween.is_valid():
 		_target_tween.kill()
 	var t_size := _target_label.size if _target_label.size.x > 0.0 else Vector2(420.0, 32.0)
@@ -250,26 +291,39 @@ func _show_summary() -> void:
 	if _countdown_tween != null and _countdown_tween.is_valid():
 		_countdown_tween.kill()
 	_countdown_label.visible = false
+	_stage_banner_label.visible = false
 	_pause_overlay.visible = false
 	_clear_reload_prompt()
 	_stop_ammo_flash()
 	_score_saved_this_round = false
 
-	var cleared := GameManager.is_target_cleared()
-	if cleared:
-		_banner_label.text = "STAGE CLEARED!"
+	var outcome := GameManager.campaign_outcome()
+	var cleared := outcome != GameManager.CampaignOutcome.GAME_OVER
+	if outcome == GameManager.CampaignOutcome.VICTORY:
+		_banner_label.text = "CAMPAIGN VICTORY!"
+		_banner_label.add_theme_font_size_override("font_size", 36)
 		_banner_label.add_theme_color_override("font_color", Color(0.42, 0.98, 0.56))
-		_sub_banner_label.text = "TIME UP — GREAT SHOOTING!"
+		_sub_banner_label.text = "ALL FIVE STAGES CLEARED"
+		_play_again_button.text = "PLAY AGAIN"
+	elif outcome == GameManager.CampaignOutcome.STAGE_CLEARED:
+		_banner_label.text = "STAGE CLEARED!"
+		_banner_label.add_theme_font_size_override("font_size", 40)
+		_banner_label.add_theme_color_override("font_color", Color(0.42, 0.98, 0.56))
+		_sub_banner_label.text = GameManager.stage_heading()
+		_play_again_button.text = "NEXT STAGE (%d/%d)" % [GameManager.current_stage + 1, GameManager.STAGE_COUNT]
 	else:
-		_banner_label.text = "TARGET MISSED"
+		_banner_label.text = "GAME OVER — TARGET MISSED"
+		_banner_label.add_theme_font_size_override("font_size", 30)
 		_banner_label.add_theme_color_override("font_color", Color(1.0, 0.38, 0.26))
-		_sub_banner_label.text = "REACH %d POINTS TO CLEAR" % GameManager.target_score
+		_sub_banner_label.text = GameManager.stage_heading()
+		_play_again_button.text = "RETRY FROM STAGE 1"
 
 	if _summary_card_style:
 		_summary_card_style.border_color = Color(0.36, 0.92, 0.52, 0.9) if cleared else Color(0.96, 0.36, 0.24, 0.9)
 
-	_final_score_value.text = str(GameManager.score)
-	_target_score_value.text = str(GameManager.target_score)
+	_final_score_value.text = HighScoreManager.format_score(GameManager.stage_score)
+	_total_score_value.text = HighScoreManager.format_score(GameManager.total_score)
+	_target_score_value.text = HighScoreManager.format_score(GameManager.target_score)
 	if GameManager.shots_fired > 0:
 		var acc := int(round(GameManager.accuracy_percent()))
 		_accuracy_value.text = "%d%% (%d/%d)" % [acc, GameManager.shots_hit, GameManager.shots_fired]
@@ -278,9 +332,9 @@ func _show_summary() -> void:
 	_targets_value.text = str(GameManager.targets_destroyed)
 	_best_combo_value.text = "x%d" % GameManager.max_combo
 
-	var qualifies_top5 := HighScoreManager.qualifies(GameManager.score)
-	_high_score_box.visible = qualifies_top5
-	if qualifies_top5:
+	var offer_record := outcome != GameManager.CampaignOutcome.STAGE_CLEARED and HighScoreManager.qualifies(GameManager.total_score)
+	_high_score_box.visible = offer_record
+	if offer_record:
 		_record_row.visible = true
 		_record_saved_label.visible = false
 		_initials_edit.text = "AAA"
@@ -297,7 +351,7 @@ func _show_summary() -> void:
 	_summary_tween = create_tween().set_parallel(true)
 	_summary_tween.tween_property(_summary_overlay, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_summary_tween.tween_property(_summary_card, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if qualifies_top5:
+	if offer_record:
 		_initials_edit.grab_focus()
 		_initials_edit.select_all()
 	else:
@@ -305,7 +359,10 @@ func _show_summary() -> void:
 
 
 func _on_play_again_pressed() -> void:
-	GameManager.restart_round()
+	if GameManager.campaign_outcome() == GameManager.CampaignOutcome.STAGE_CLEARED:
+		GameManager.advance_stage()
+	else:
+		GameManager.restart_round()
 
 
 func _on_resume_pressed() -> void:
@@ -336,7 +393,7 @@ func _on_save_score_pressed() -> void:
 		return
 	_score_saved_this_round = true
 	var clean_initials := HighScoreManager.sanitize_initials(_initials_edit.text)
-	var rank := HighScoreManager.add_score(clean_initials, GameManager.score)
+	var rank := HighScoreManager.add_score(clean_initials, GameManager.total_score)
 	_initials_edit.editable = false
 	_save_score_button.disabled = true
 	_record_row.visible = false
@@ -364,7 +421,9 @@ func _on_round_restarted() -> void:
 	_target_label.scale = Vector2.ONE
 	_clear_reload_prompt()
 	_stop_ammo_flash()
-	_refresh_target_label(GameManager.score)
+	_refresh_stage_heading()
+	_refresh_total()
+	_refresh_target_label(GameManager.stage_score)
 
 
 func _on_ammo(current: int, magazine_size: int) -> void:

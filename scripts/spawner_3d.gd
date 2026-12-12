@@ -4,7 +4,6 @@ extends Node3D
 @export var lanes: Array[float] = [-12.0, -20.0, -28.0]
 @export var duck_scene: PackedScene
 @export var drone_scene: PackedScene
-@export_range(0.0, 1.0, 0.01) var drone_chance: float = 0.5
 @export var max_alive: int = 7
 @export var min_interval: float = 0.8
 @export var max_interval: float = 1.45
@@ -17,7 +16,6 @@ const _FOREST_LINE_Z := -24.0
 const _EXPLOSION_SCRIPT := preload("res://scripts/explosion_vfx.gd")
 
 var _wait: float = 0.35
-var _quiet_spawns: int = 2
 var _drone_lane_index: int = 0
 
 
@@ -34,15 +32,12 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0:
 		return
-	_wait = randf_range(min_interval, max_interval)
+	var pace := maxf(GameManager.stage_speed_scale(), 0.5)
+	_wait = randf_range(min_interval, max_interval) / pace
 	if get_child_count() >= max_alive or lanes.is_empty() or duck_scene == null:
 		return
-	var spawn_drone := false
-	if drone_scene != null and not _drone_alive():
-		_quiet_spawns += 1
-		spawn_drone = randf() < drone_chance or _quiet_spawns >= 2
+	var spawn_drone := drone_scene != null and not _drone_alive() and randf() < GameManager.stage_drone_chance()
 	if spawn_drone:
-		_quiet_spawns = 0
 		_spawn(drone_scene, _next_drone_lane(), true)
 	else:
 		var lane: float = lanes[randi() % lanes.size()]
@@ -75,7 +70,18 @@ func _spawn(scene: PackedScene, lane: float, high_flight: bool = false) -> void:
 		push_error("Spawner3D expected a Target3D root.")
 		return
 	add_child(target)
+	var pace := GameManager.stage_speed_scale()
+	if target is Duck3D:
+		var duck := target as Duck3D
+		duck.swoop_chance = GameManager.stage_dive_chance()
+		duck.swoop_speed = 16.0 * pace
 	target.setup(start, travel, lane)
+	if target is Duck3D:
+		(target as Duck3D)._speed *= pace
+	elif target is Drone3D:
+		var drone := target as Drone3D
+		drone._speed *= pace
+		drone._vx = drone._travel_dir * drone._speed
 
 
 func _edge(lane_z: float) -> float:
@@ -100,7 +106,6 @@ func _on_round_restarted() -> void:
 	for child in get_children():
 		child.queue_free()
 	_wait = 0.35
-	_quiet_spawns = 2
 	_drone_lane_index = 0
 
 
