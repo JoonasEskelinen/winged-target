@@ -176,19 +176,34 @@ void sky() {
 	float horizon_mask = abs(EYEDIR.y);
 	float bottom_mask = smoothstep(0.5, 0.45, SKY_COORDS.y);
 
-	vec3 dir = direction_to_matrix(LIGHT0_DIRECTION) * EYEDIR;
-	vec2 astro_uv = (-(dir.xy / dir.z) * astro_scale) + vec2(0.5);
-	float astro_mask = ceil(
-		clamp(astro_uv.x * (1.0 - astro_uv.x), 0.0, 1.0) *
-		clamp(astro_uv.y * (1.0 - astro_uv.y), 0.0, 1.0)
-		) * ceil(dir.z);
-	vec4 astro_color = texture(astro_sampler, astro_uv);
-
 	// Sky color
 
 	vec3 sky_gradient = mix(bottom_color.rgb, top_color.rgb, clamp(EYEDIR.y, 0.0, 1.0));
 	vec3 sunset_color = sun_scatter * (1.0 - horizon_mask);
 	vec3 sky_color = clamp(sky_gradient + sunset_color, 0.0, 1.0);
+
+	if (AT_CUBEMAP_PASS) {
+		COLOR = sky_color;
+		return;
+	}
+
+	if (AT_HALF_RES_PASS) {
+		vec3 clouds_direction = vec3(EYEDIR.xz / max(EYEDIR.y, 0.001), 1.0);
+		vec2 clouds = EYEDIR.y > 0.0 ? cloud_ray_march(clouds_direction, LIGHT0_DIRECTION) : vec2(0.0);
+
+		COLOR = mix(bottom_color, clouds_light_color, exp(-clouds.y * clouds_shadow_intensity));
+		ALPHA = (1.0 - exp(-clouds.x * horizon_mask * bottom_mask * 10.0));
+		return;
+	}
+
+	vec3 dir = direction_to_matrix(LIGHT0_DIRECTION) * EYEDIR;
+	float safe_dir_z = abs(dir.z) > 0.0001 ? dir.z : 0.0001;
+	vec2 astro_uv = (-(dir.xy / safe_dir_z) * astro_scale) + vec2(0.5);
+	float astro_mask = ceil(
+		clamp(astro_uv.x * (1.0 - astro_uv.x), 0.0, 1.0) *
+		clamp(astro_uv.y * (1.0 - astro_uv.y), 0.0, 1.0)
+		) * ceil(dir.z);
+	vec4 astro_color = texture(astro_sampler, astro_uv);
 
 	// Stars
 
@@ -209,21 +224,11 @@ void sky() {
 
 	// Add high clouds
 
-	if(high_clouds_density > 0.0){
-		vec2 high_clouds_uv = (EYEDIR.xz / clamp(EYEDIR.y, 0.0, 1.0)) * 0.25 + TIME * 0.001;
+	if(high_clouds_density > 0.0 && EYEDIR.y > 0.0){
+		vec2 high_clouds_uv = (EYEDIR.xz / max(EYEDIR.y, 0.001)) * 0.25 + TIME * 0.001;
 		float high_clouds_mask = texture(high_clouds_sampler, high_clouds_uv).x;
 		sky_color = mix(sky_color, clouds_light_color, smoothstep(0.0, 1.0, high_clouds_mask) * horizon_mask * bottom_mask * high_clouds_density);
 	}
 
-	// clouds
-	if (AT_HALF_RES_PASS) {
-		vec3 clouds_direction = vec3(EYEDIR.xz / clamp(EYEDIR.y, 0.0, 1.0), 1.0);
-		vec2 clouds = EYEDIR.y > 0.0 ? cloud_ray_march(clouds_direction, LIGHT0_DIRECTION) : vec2(0.0);
-
-		COLOR = mix(bottom_color, clouds_light_color, exp(-clouds.y * clouds_shadow_intensity));
-		ALPHA = (1.0 - exp(-clouds.x * horizon_mask * bottom_mask * 10.0));
-
-	}else{
-		COLOR.rgb = mix(sky_color, HALF_RES_COLOR.rgb, HALF_RES_COLOR.a);
-	}
+	COLOR.rgb = mix(sky_color, HALF_RES_COLOR.rgb, HALF_RES_COLOR.a);
 }

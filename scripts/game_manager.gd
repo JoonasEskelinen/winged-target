@@ -30,6 +30,7 @@ const GAME_SCENE_PATH := "res://scenes/main.tscn"
 const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const STAGE_COUNT: int = 5
 const SKY_BLEND_TIME: float = 1.45
+const _SKY_WRITE_INTERVAL: float = 0.05
 
 const _SKY_COLOR_UNIFORMS: PackedStringArray = [
 	"top_color", "bottom_color", "sun_scatter", "clouds_light_color", "astro_tint", "shooting_star_tint",
@@ -259,6 +260,7 @@ var _present_token: int = 0
 var _sky_present_pending: bool = false
 var _sky_blend_t: float = 1.0
 var _sky_blend_duration: float = 0.0
+var _sky_write_accum: float = 0.0
 var _sky_mat: ShaderMaterial
 var _env: Environment
 var _sun: DirectionalLight3D
@@ -577,12 +579,12 @@ func _bind_sky_nodes(scene: Node) -> void:
 	if world == null or world.environment == null or world.environment.sky == null:
 		return
 	_env = world.environment
+	_env.sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	_env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	var source := _env.sky.sky_material as ShaderMaterial
 	if source == null:
 		return
-	if _env.sky.sky_material != _sky_mat:
-		_sky_mat = source.duplicate() as ShaderMaterial
-		_env.sky.sky_material = _sky_mat
+	_sky_mat = source
 	_sun = scene.get_node_or_null("Sun") as DirectionalLight3D
 	_fill = scene.get_node_or_null("SkyFill") as DirectionalLight3D
 	_cloud_root = scene.get_node_or_null("CloudGenerator")
@@ -609,8 +611,9 @@ func _start_sky_blend(duration: float) -> void:
 		_sky_blend_duration = 0.0
 		_sky_blend_t = 1.0
 	_applied_stage = stage.duplicate()
+	_sky_write_accum = 0.0
 	_apply_cloud_look(stage)
-	_write_sky(_sky_blend_t)
+	_write_sky(_sky_blend_t, true)
 
 
 func _advance_sky_blend(delta: float) -> void:
@@ -620,20 +623,28 @@ func _advance_sky_blend(delta: float) -> void:
 		_sky_blend_t = 1.0
 	else:
 		_sky_blend_t = minf(_sky_blend_t + delta / _sky_blend_duration, 1.0)
-	_write_sky(_sky_blend_t)
+	_sky_write_accum += delta
+	var finished := _sky_blend_t >= 1.0
+	if finished or _sky_write_accum >= _SKY_WRITE_INTERVAL:
+		_sky_write_accum = 0.0
+		_write_sky(_sky_blend_t, finished)
 
 
-func _write_sky(blend: float) -> void:
+func _write_sky(blend: float, force_all: bool = false) -> void:
 	if _sky_mat == null or not is_instance_valid(_sky_mat):
 		return
 	var eased := blend * blend * (3.0 - 2.0 * blend)
 	for uniform_name in _SKY_COLOR_UNIFORMS:
 		var from_color: Color = _visual_from[uniform_name]
 		var to_color: Color = _visual_to[uniform_name]
+		if not force_all and from_color.is_equal_approx(to_color):
+			continue
 		_sky_mat.set_shader_parameter(uniform_name, from_color.lerp(to_color, eased))
 	for uniform_name in _SKY_FLOAT_UNIFORMS:
 		var from_value := float(_visual_from[uniform_name])
 		var to_value := float(_visual_to[uniform_name])
+		if not force_all and is_equal_approx(from_value, to_value):
+			continue
 		_sky_mat.set_shader_parameter(uniform_name, lerpf(from_value, to_value, eased))
 	if _sun != null and is_instance_valid(_sun):
 		var sun_xform := _sun.global_transform
@@ -648,7 +659,8 @@ func _write_sky(blend: float) -> void:
 		_fill.light_color = (_visual_from["fill_color"] as Color).lerp(_visual_to["fill_color"], eased)
 		_fill.light_energy = lerpf(float(_visual_from["fill_energy"]), float(_visual_to["fill_energy"]), eased)
 	if _env != null:
-		_env.fog_enabled = true
+		if not _env.fog_enabled:
+			_env.fog_enabled = true
 		_env.fog_light_color = (_visual_from["fog_color"] as Color).lerp(_visual_to["fog_color"], eased)
 		_env.fog_density = lerpf(float(_visual_from["fog_density"]), float(_visual_to["fog_density"]), eased)
 		_env.fog_sun_scatter = lerpf(float(_visual_from["fog_sun_scatter"]), float(_visual_to["fog_sun_scatter"]), eased)

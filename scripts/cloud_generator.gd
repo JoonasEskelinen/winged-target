@@ -38,6 +38,8 @@ extends Node3D
 		_queue_rebuild()
 
 var _rebuild_queued: bool = false
+var _suppress_rebuild: bool = false
+var _cloud_mat: StandardMaterial3D
 var _clouds: Array[Dictionary] = []
 var _time: float = 0.0
 
@@ -47,10 +49,30 @@ func _ready() -> void:
 
 
 func apply_stage_look(count: int, tint: Color, opacity: float, height: Vector2) -> void:
-	cloud_count = count
+	var clamped_count := clampi(count, 2, 16)
+	var clamped_opacity := clampf(opacity, 0.15, 1.0)
+	var can_update_in_place := _cloud_mat != null and _clouds.size() >= clamped_count
+	if can_update_in_place:
+		_suppress_rebuild = true
+	cloud_count = clamped_count
 	cloud_tint = tint
-	cloud_opacity = opacity
+	cloud_opacity = clamped_opacity
 	height_range = height
+	_suppress_rebuild = false
+	if not can_update_in_place:
+		return
+	_cloud_mat.albedo_color = Color(cloud_tint.r, cloud_tint.g, cloud_tint.b, cloud_opacity)
+	var y_min := minf(height_range.x, height_range.y)
+	var y_max := maxf(height_range.x, height_range.y)
+	for i in _clouds.size():
+		var entry: Dictionary = _clouds[i]
+		var node := entry["node"] as Node3D
+		var height_u := float(entry["height_u"])
+		var base_y := lerpf(y_min, y_max, height_u)
+		entry["base_y"] = base_y
+		if node != null and is_instance_valid(node):
+			node.visible = (i < cloud_count)
+			node.position.y = base_y
 
 
 func _exit_tree() -> void:
@@ -74,7 +96,7 @@ func _process(delta: float) -> void:
 
 
 func _queue_rebuild() -> void:
-	if not is_inside_tree() or _rebuild_queued:
+	if _suppress_rebuild or not is_inside_tree() or _rebuild_queued:
 		return
 	_rebuild_queued = true
 	_rebuild.call_deferred()
@@ -91,7 +113,11 @@ func _rebuild() -> void:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = cloud_seed
-	var mat := _cloud_material()
+	if _cloud_mat == null:
+		_cloud_mat = _cloud_material()
+	else:
+		_cloud_mat.albedo_color = Color(cloud_tint.r, cloud_tint.g, cloud_tint.b, cloud_opacity)
+	var mat := _cloud_mat
 
 	var z_min := minf(depth_range.x, depth_range.y)
 	var z_max := maxf(depth_range.x, depth_range.y)
@@ -99,14 +125,16 @@ func _rebuild() -> void:
 	var y_max := maxf(height_range.x, height_range.y)
 	var s_min := maxf(minf(drift_speed_range.x, drift_speed_range.y), 0.1)
 	var s_max := maxf(maxf(drift_speed_range.x, drift_speed_range.y), s_min)
+	var pool_count := cloud_count if Engine.is_editor_hint() else maxi(cloud_count, 6)
 
-	for i in cloud_count:
-		var t := (float(i) + rng.randf_range(0.15, 0.85)) / float(cloud_count)
+	for i in pool_count:
+		var t := (float(i) + rng.randf_range(0.15, 0.85)) / float(pool_count)
 		var z := lerpf(z_max, z_min, t)
 		var wrap_half_x := absf(z - 6.0) * 1.65 + 24.0
 		var x_frac := fposmod((float(i) * 0.6180339887 + rng.randf_range(-0.08, 0.08)), 1.0)
 		var x := lerpf(-wrap_half_x, wrap_half_x, x_frac)
-		var y := rng.randf_range(y_min, y_max)
+		var height_u := rng.randf()
+		var y := lerpf(y_min, y_max, height_u)
 
 		var puff_count := rng.randi_range(3, 5)
 		var mesh := _build_cloud_mesh(rng, puff_count, mat)
@@ -116,6 +144,7 @@ func _rebuild() -> void:
 		cloud.mesh = mesh
 		cloud.position = Vector3(x, y, z)
 		cloud.rotation.y = rng.randf_range(-0.22, 0.22)
+		cloud.visible = (i < cloud_count)
 		cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cloud.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		add_child(cloud)
@@ -124,6 +153,7 @@ func _rebuild() -> void:
 		_clouds.append({
 			"node": cloud,
 			"base_y": y,
+			"height_u": height_u,
 			"speed": rng.randf_range(s_min, s_max) * lerpf(0.75, 1.15, depth_factor),
 			"wrap_half_x": wrap_half_x,
 			"bob_phase": rng.randf_range(0.0, TAU),

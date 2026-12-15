@@ -3,6 +3,7 @@ extends Node
 ## Arcade SFX & ambient wind bed with Inspector AudioStream overrides and 16-bit PCM fallbacks.
 
 static var instance: AudioManager
+static var _fallback_cache: Dictionary = {}
 
 const _MIX_RATE := 22050
 const _POOL_SIZE := 8
@@ -210,29 +211,39 @@ func _on_round_restarted() -> void:
 	_start_wind()
 
 
+func _get_or_synth(key: String, builder: Callable) -> AudioStream:
+	if _fallback_cache.has(key):
+		return _fallback_cache[key] as AudioStream
+	var stream := builder.call() as AudioStream
+	_fallback_cache[key] = stream
+	return stream
+
+
 func _ensure_fallbacks() -> void:
 	if explosion_sound == null:
-		explosion_sound = _synth_explosion()
+		explosion_sound = _get_or_synth("explosion", _synth_explosion)
 	if duck_hit_sound == null:
-		duck_hit_sound = _synth_duck_hit()
+		duck_hit_sound = _get_or_synth("duck_hit", _synth_duck_hit)
 	if combo_up_sound == null:
-		combo_up_sound = _synth_combo_up()
+		combo_up_sound = _get_or_synth("combo_up", _synth_combo_up)
 	if countdown_beep == null:
-		countdown_beep = _synth_tone(523.25, 0.14, 15.0, 0.18)
+		countdown_beep = _get_or_synth("countdown_beep", func() -> AudioStream:
+			return _synth_tone(523.25, 0.14, 15.0, 0.18)
+		)
 	if countdown_go == null:
-		countdown_go = _synth_countdown_go()
+		countdown_go = _get_or_synth("countdown_go", _synth_countdown_go)
 	if timer_tick == null:
-		timer_tick = _synth_timer_tick()
+		timer_tick = _get_or_synth("timer_tick", _synth_timer_tick)
 	if stage_cleared_sound == null:
-		stage_cleared_sound = _synth_stage_cleared()
+		stage_cleared_sound = _get_or_synth("stage_cleared", _synth_stage_cleared)
 	if target_missed_sound == null:
-		target_missed_sound = _synth_target_missed()
+		target_missed_sound = _get_or_synth("target_missed", _synth_target_missed)
 	if wind_ambience == null:
-		wind_ambience = _synth_wind_loop()
+		wind_ambience = _get_or_synth("wind_ambience", _synth_wind_loop)
 	if lens_glint_sound == null:
-		lens_glint_sound = _synth_lens_glint()
+		lens_glint_sound = _get_or_synth("lens_glint", _synth_lens_glint)
 	if dive_whoosh_sound == null:
-		dive_whoosh_sound = _synth_dive_whoosh()
+		dive_whoosh_sound = _get_or_synth("dive_whoosh", _synth_dive_whoosh)
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -401,7 +412,7 @@ func _synth_target_missed() -> AudioStreamWAV:
 
 
 func _synth_wind_loop() -> AudioStreamWAV:
-	var dur := 3.5
+	var dur := 2.4
 	var count := int(dur * _MIX_RATE)
 	var xfade := int(0.35 * _MIX_RATE)
 	var warmup := int(0.30 * _MIX_RATE)
