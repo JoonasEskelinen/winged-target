@@ -61,7 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	var motion := event as InputEventMouseMotion
-	var sensitivity := mouse_sensitivity * lerpf(1.0, ads_sensitivity_scale, _ads)
+	var sensitivity := mouse_sensitivity * GameManager.mouse_sensitivity_scale * lerpf(1.0, ads_sensitivity_scale, _ads)
 	# Positive pitch looks up. Negative yaw looks right.
 	_yaw = clampf(
 		_yaw - motion.relative.x * sensitivity,

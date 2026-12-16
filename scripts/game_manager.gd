@@ -20,6 +20,7 @@ signal countdown_beat(text: String, is_go: bool)
 signal time_changed(time_left: float)
 signal target_cleared
 signal round_restarted
+signal settings_changed(mouse_sensitivity_scale: float, master_volume: float)
 
 ## Bitmask for 3D physics layer 2 (targets).
 const TARGET_LAYER: int = 2
@@ -28,7 +29,10 @@ const MAX_COMBO: int = 5
 const COUNTDOWN_DURATION: float = 3.0
 const GAME_SCENE_PATH := "res://scenes/main.tscn"
 const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
+const SETTINGS_PATH := "user://settings.json"
 const STAGE_COUNT: int = 5
+const MIN_MOUSE_SENSITIVITY: float = 0.25
+const MAX_MOUSE_SENSITIVITY: float = 2.50
 const SKY_BLEND_TIME: float = 1.45
 const _SKY_WRITE_INTERVAL: float = 0.05
 
@@ -252,6 +256,8 @@ var ammo: int = MAGAZINE_SIZE
 var reloading: bool = false
 var paused: bool = false
 var in_menu: bool = false
+var mouse_sensitivity_scale: float = 1.0
+var master_volume: float = 1.0
 
 var _last_countdown_beat: int = 3
 var _target_cleared: bool = false
@@ -279,6 +285,7 @@ var _applied_stage: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_settings()
 	state = RoundState.COUNTDOWN
 	time_left = round_duration
 	countdown_left = COUNTDOWN_DURATION
@@ -381,6 +388,72 @@ func start_new_game(packed_scene: PackedScene = null) -> void:
 func return_to_main_menu() -> void:
 	enter_main_menu()
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
+
+
+func set_mouse_sensitivity_scale(value: float, save_now: bool = true) -> void:
+	var clamped: float = snappedf(clampf(value, MIN_MOUSE_SENSITIVITY, MAX_MOUSE_SENSITIVITY), 0.05)
+	mouse_sensitivity_scale = clamped
+	settings_changed.emit(mouse_sensitivity_scale, master_volume)
+	if save_now:
+		save_settings()
+
+
+func set_master_volume(value: float, save_now: bool = true) -> void:
+	var clamped: float = snappedf(clampf(value, 0.0, 1.0), 0.05)
+	master_volume = clamped
+	_apply_master_volume()
+	settings_changed.emit(mouse_sensitivity_scale, master_volume)
+	if save_now:
+		save_settings()
+
+
+func reset_default_settings() -> void:
+	mouse_sensitivity_scale = 1.0
+	master_volume = 1.0
+	_apply_master_volume()
+	save_settings()
+	settings_changed.emit(mouse_sensitivity_scale, master_volume)
+
+
+func save_settings() -> void:
+	var payload: Dictionary = {
+		"mouse_sensitivity_scale": mouse_sensitivity_scale,
+		"master_volume": master_volume,
+	}
+	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(payload, "\t"))
+		file.close()
+
+
+func _apply_master_volume() -> void:
+	var bus_idx: int = AudioServer.get_bus_index("Master")
+	if bus_idx < 0:
+		return
+	if master_volume <= 0.001:
+		AudioServer.set_bus_mute(bus_idx, true)
+		AudioServer.set_bus_volume_db(bus_idx, -80.0)
+	else:
+		AudioServer.set_bus_mute(bus_idx, false)
+		AudioServer.set_bus_volume_db(bus_idx, linear_to_db(master_volume))
+
+
+func _load_settings() -> void:
+	mouse_sensitivity_scale = 1.0
+	master_volume = 1.0
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var file := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+		if file != null:
+			var text := file.get_as_text()
+			file.close()
+			var parsed: Variant = JSON.parse_string(text)
+			if typeof(parsed) == TYPE_DICTIONARY:
+				var data := parsed as Dictionary
+				var raw_sens: float = float(data.get("mouse_sensitivity_scale", 1.0))
+				var raw_vol: float = float(data.get("master_volume", 1.0))
+				mouse_sensitivity_scale = snappedf(clampf(raw_sens, MIN_MOUSE_SENSITIVITY, MAX_MOUSE_SENSITIVITY), 0.05)
+				master_volume = snappedf(clampf(raw_vol, 0.0, 1.0), 0.05)
+	_apply_master_volume()
 
 
 func add_score(amount: int) -> void:

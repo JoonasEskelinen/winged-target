@@ -572,10 +572,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -225.0
-offset_top = -128.0
-offset_right = 225.0
-offset_bottom = 128.0
+offset_left = -240.0
+offset_top = -195.0
+offset_right = 240.0
+offset_bottom = 195.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -595,6 +595,64 @@ vertical_alignment = 1
 layout_mode = 2
 text = "Press Esc to resume"
 horizontal_alignment = 1
+
+[node name="PauseDivider" type="ColorRect" parent="HUD/Root/PauseOverlay/PauseCard/VBox" unique_id=191122600]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.96, 0.72, 0.24, 0.45)
+
+[node name="SettingsBox" type="VBoxContainer" parent="HUD/Root/PauseOverlay/PauseCard/VBox" unique_id=191122601]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SensHeader" type="HBoxContainer" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox" unique_id=191122602]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SensLabel" type="Label" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox/SensHeader" unique_id=191122603]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "Mouse Sensitivity"
+
+[node name="SensValue" type="Label" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox/SensHeader" unique_id=191122604]
+layout_mode = 2
+mouse_filter = 2
+text = "1.00x"
+horizontal_alignment = 2
+
+[node name="SensSlider" type="HSlider" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox" unique_id=191122605]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+min_value = 0.25
+max_value = 2.5
+step = 0.05
+value = 1.0
+
+[node name="VolHeader" type="HBoxContainer" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox" unique_id=191122606]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VolLabel" type="Label" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox/VolHeader" unique_id=191122607]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "Master Volume"
+
+[node name="VolValue" type="Label" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox/VolHeader" unique_id=191122608]
+layout_mode = 2
+mouse_filter = 2
+text = "100%"
+horizontal_alignment = 2
+
+[node name="VolSlider" type="HSlider" parent="HUD/Root/PauseOverlay/PauseCard/VBox/SettingsBox" unique_id=191122609]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+value = 1.0
 
 [node name="Spacer" type="Control" parent="HUD/Root/PauseOverlay/PauseCard/VBox" unique_id=191122514]
 custom_minimum_size = Vector2(0, 4)

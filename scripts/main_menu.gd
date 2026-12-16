@@ -10,6 +10,7 @@ const _TITLE_TEXT := "WINGED TARGET"
 @onready var _arched_title: Control = $ArchedTitle
 @onready var _new_game_button: Button = $MenuVBox/NewGameButton
 @onready var _keyboards_button: Button = $MenuVBox/KeyboardsButton
+@onready var _settings_button: Button = $MenuVBox/SettingsButton
 @onready var _top5_button: Button = $MenuVBox/Top5Button
 @onready var _quit_game_button: Button = $MenuVBox/QuitGameButton
 
@@ -27,6 +28,18 @@ const _TITLE_TEXT := "WINGED TARGET"
 @onready var _top5_subtitle: Label = $Top5Overlay/Card/VBox/SubTitleLabel
 @onready var _entries_vbox: VBoxContainer = $Top5Overlay/Card/VBox/EntriesVBox
 @onready var _top5_back_button: Button = $Top5Overlay/Card/VBox/Top5BackButton
+
+@onready var _settings_overlay: ColorRect = $SettingsOverlay
+@onready var _settings_card: PanelContainer = $SettingsOverlay/Card
+@onready var _settings_title: Label = $SettingsOverlay/Card/VBox/TitleLabel
+@onready var _sens_label: Label = $SettingsOverlay/Card/VBox/SensHeader/SensLabel
+@onready var _sens_value: Label = $SettingsOverlay/Card/VBox/SensHeader/SensValue
+@onready var _sens_slider: HSlider = $SettingsOverlay/Card/VBox/SensSlider
+@onready var _vol_label: Label = $SettingsOverlay/Card/VBox/VolHeader/VolLabel
+@onready var _vol_value: Label = $SettingsOverlay/Card/VBox/VolHeader/VolValue
+@onready var _vol_slider: HSlider = $SettingsOverlay/Card/VBox/VolSlider
+@onready var _reset_settings_button: Button = $SettingsOverlay/Card/VBox/ButtonRow/ResetSettingsButton
+@onready var _settings_back_button: Button = $SettingsOverlay/Card/VBox/ButtonRow/SettingsBackButton
 
 @onready var _loading_overlay: ColorRect = $LoadingOverlay
 @onready var _loading_card: PanelContainer = $LoadingOverlay/Card
@@ -46,6 +59,7 @@ var _loading_game: bool = false
 var _switching_scene: bool = false
 var _loading_dot_timer: float = 0.0
 var _loading_dot_step: int = 3
+var _syncing_settings: bool = false
 
 
 func _ready() -> void:
@@ -66,6 +80,7 @@ func _ready() -> void:
 		_quit_game_button.focus_mode = Control.FOCUS_NONE
 	_apply_styles()
 	_connect_signals()
+	_sync_settings_ui()
 	_refresh_top5_entries()
 	_last_return_button = _new_game_button
 	_new_game_button.grab_focus()
@@ -106,6 +121,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _top5_overlay.visible:
 		_play_click()
 		_close_overlay(_top5_overlay, _top5_card, _top5_button)
+		get_viewport().set_input_as_handled()
+	elif _settings_overlay.visible:
+		_play_click()
+		GameManager.save_settings()
+		_close_overlay(_settings_overlay, _settings_card, _settings_button)
 		get_viewport().set_input_as_handled()
 
 
@@ -177,6 +197,7 @@ func _connect_signals() -> void:
 	var main_items: Array[Button] = [
 		_new_game_button,
 		_keyboards_button,
+		_settings_button,
 		_top5_button,
 		_quit_game_button,
 	]
@@ -200,7 +221,7 @@ func _connect_signals() -> void:
 				_set_menu_item_active(btn, false, false)
 		)
 
-	var overlay_back_buttons: Array[Button] = [_controls_back_button, _top5_back_button]
+	var overlay_back_buttons: Array[Button] = [_controls_back_button, _top5_back_button, _reset_settings_button, _settings_back_button]
 	for back_btn in overlay_back_buttons:
 		back_btn.mouse_entered.connect(_on_overlay_button_hovered.bind(back_btn, true))
 		back_btn.mouse_exited.connect(_on_overlay_button_hovered.bind(back_btn, false))
@@ -209,6 +230,7 @@ func _connect_signals() -> void:
 
 	_new_game_button.pressed.connect(_on_new_game_pressed)
 	_keyboards_button.pressed.connect(_on_keyboards_pressed)
+	_settings_button.pressed.connect(_on_settings_pressed)
 	_top5_button.pressed.connect(_on_top5_pressed)
 	_quit_game_button.pressed.connect(_on_quit_game_pressed)
 	_controls_back_button.pressed.connect(func() -> void:
@@ -219,6 +241,16 @@ func _connect_signals() -> void:
 		_play_click()
 		_close_overlay(_top5_overlay, _top5_card, _top5_button)
 	)
+	_settings_back_button.pressed.connect(func() -> void:
+		_play_click()
+		GameManager.save_settings()
+		_close_overlay(_settings_overlay, _settings_card, _settings_button)
+	)
+	_reset_settings_button.pressed.connect(_on_reset_settings_pressed)
+	_sens_slider.value_changed.connect(_on_sens_slider_changed)
+	_sens_slider.drag_ended.connect(_on_slider_drag_ended.bind(false))
+	_vol_slider.value_changed.connect(_on_vol_slider_changed)
+	_vol_slider.drag_ended.connect(_on_slider_drag_ended.bind(true))
 
 
 func _set_menu_item_active(btn: Button, active: bool, with_sound: bool) -> void:
@@ -259,6 +291,7 @@ func _on_new_game_pressed() -> void:
 	var main_items: Array[Button] = [
 		_new_game_button,
 		_keyboards_button,
+		_settings_button,
 		_top5_button,
 		_quit_game_button,
 	]
@@ -266,6 +299,7 @@ func _on_new_game_pressed() -> void:
 		btn.disabled = true
 	_controls_overlay.visible = false
 	_top5_overlay.visible = false
+	_settings_overlay.visible = false
 	_loading_bar.value = 8.0
 	_loading_title.text = "LOADING..."
 	_loading_status.text = "Preparing valley & shaders..."
@@ -314,6 +348,48 @@ func _on_top5_pressed() -> void:
 	_refresh_top5_entries()
 	_last_return_button = _top5_button
 	_open_overlay(_top5_overlay, _top5_card, _top5_back_button)
+
+
+func _on_settings_pressed() -> void:
+	_play_click()
+	_sync_settings_ui()
+	_last_return_button = _settings_button
+	_open_overlay(_settings_overlay, _settings_card, _settings_back_button)
+
+
+func _sync_settings_ui() -> void:
+	_syncing_settings = true
+	_sens_slider.value = GameManager.mouse_sensitivity_scale
+	_vol_slider.value = GameManager.master_volume
+	_sens_value.text = "%.2fx" % GameManager.mouse_sensitivity_scale
+	_vol_value.text = "%d%%" % roundi(GameManager.master_volume * 100.0)
+	_syncing_settings = false
+
+
+func _on_sens_slider_changed(new_value: float) -> void:
+	if _syncing_settings:
+		return
+	GameManager.set_mouse_sensitivity_scale(new_value, false)
+	_sens_value.text = "%.2fx" % GameManager.mouse_sensitivity_scale
+
+
+func _on_vol_slider_changed(new_value: float) -> void:
+	if _syncing_settings:
+		return
+	GameManager.set_master_volume(new_value, false)
+	_vol_value.text = "%d%%" % roundi(GameManager.master_volume * 100.0)
+
+
+func _on_slider_drag_ended(_changed: bool, preview_click: bool) -> void:
+	GameManager.save_settings()
+	if preview_click:
+		_play_click()
+
+
+func _on_reset_settings_pressed() -> void:
+	GameManager.reset_default_settings()
+	_sync_settings_ui()
+	_play_click()
 
 
 func _on_quit_game_pressed() -> void:
@@ -421,6 +497,7 @@ func _apply_styles() -> void:
 	var main_items: Array[Button] = [
 		_new_game_button,
 		_keyboards_button,
+		_settings_button,
 		_top5_button,
 		_quit_game_button,
 	]
@@ -430,11 +507,19 @@ func _apply_styles() -> void:
 
 	_style_card(_controls_card, 30, 20)
 	_style_card(_top5_card)
+	_style_card(_settings_card, 32, 24)
 	_style_card(_loading_card, 32, 24)
 	_style_label(_controls_title, 30, Color(1.0, 0.88, 0.38), 7)
 	_style_label(_controls_heading, 20, Color(1.0, 0.84, 0.34), 5)
 	_style_label(_top5_title, 32, Color(1.0, 0.88, 0.38), 7)
 	_style_label(_top5_subtitle, 14, Color(0.76, 0.83, 0.90), 4)
+	_style_label(_settings_title, 32, Color(1.0, 0.88, 0.38), 7)
+	_style_label(_sens_label, 18, Color(0.92, 0.95, 0.98), 4)
+	_style_label(_sens_value, 18, Color(1.0, 0.86, 0.38), 5)
+	_style_label(_vol_label, 18, Color(0.92, 0.95, 0.98), 4)
+	_style_label(_vol_value, 18, Color(1.0, 0.86, 0.38), 5)
+	_style_slider(_sens_slider)
+	_style_slider(_vol_slider)
 	_style_label(_loading_title, 30, Color(1.0, 0.88, 0.38), 7)
 	_style_label(_loading_status, 15, Color(0.82, 0.88, 0.94), 4)
 	_style_progress_bar(_loading_bar)
@@ -453,6 +538,8 @@ func _apply_styles() -> void:
 
 	_style_back_button(_controls_back_button)
 	_style_back_button(_top5_back_button)
+	_style_back_button(_reset_settings_button)
+	_style_back_button(_settings_back_button)
 
 
 func _style_frameless_menu_item(btn: Button, menu_font: Font) -> void:
@@ -501,6 +588,29 @@ func _style_progress_bar(bar: ProgressBar) -> void:
 	fill.set_corner_radius_all(6)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
+
+
+func _style_slider(slider: HSlider) -> void:
+	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slider.focus_mode = Control.FOCUS_ALL
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.03, 0.05, 0.09, 0.95)
+	track.border_color = Color(0.96, 0.72, 0.24, 0.40)
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(5)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.96, 0.74, 0.24, 0.95)
+	fill.set_corner_radius_all(5)
+
+	var fill_hi := fill.duplicate() as StyleBoxFlat
+	fill_hi.bg_color = Color(1.0, 0.86, 0.42, 1.0)
+
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill_hi)
 
 
 func _style_label(label: Label, font_size: int, color: Color, outline: int) -> void:

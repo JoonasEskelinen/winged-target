@@ -18,6 +18,12 @@ const HINT_TEXT := "LMB Shoot   RMB Aim   R Reload   Esc Pause"
 @onready var _pause_card: PanelContainer = $PauseOverlay/PauseCard
 @onready var _pause_label: Label = $PauseOverlay/PauseCard/VBox/PauseLabel
 @onready var _pause_hint: Label = $PauseOverlay/PauseCard/VBox/PauseHint
+@onready var _pause_sens_label: Label = $PauseOverlay/PauseCard/VBox/SettingsBox/SensHeader/SensLabel
+@onready var _pause_sens_value: Label = $PauseOverlay/PauseCard/VBox/SettingsBox/SensHeader/SensValue
+@onready var _pause_sens_slider: HSlider = $PauseOverlay/PauseCard/VBox/SettingsBox/SensSlider
+@onready var _pause_vol_label: Label = $PauseOverlay/PauseCard/VBox/SettingsBox/VolHeader/VolLabel
+@onready var _pause_vol_value: Label = $PauseOverlay/PauseCard/VBox/SettingsBox/VolHeader/VolValue
+@onready var _pause_vol_slider: HSlider = $PauseOverlay/PauseCard/VBox/SettingsBox/VolSlider
 @onready var _resume_button: Button = $PauseOverlay/PauseCard/VBox/PauseButtons/ResumeButton
 @onready var _pause_menu_button: Button = $PauseOverlay/PauseCard/VBox/PauseButtons/PauseMainMenuButton
 @onready var _countdown_label: Label = $CountdownLabel
@@ -47,6 +53,7 @@ var _reloading: bool = false
 var _dry_fired: bool = false
 var _hud_ready: bool = false
 var _score_saved_this_round: bool = false
+var _syncing_settings: bool = false
 var _last_urgent_second: int = 11
 var _score_tween: Tween
 var _combo_tween: Tween
@@ -90,6 +97,10 @@ func _ready() -> void:
 	_summary_overlay.visible = false
 	_resume_button.pressed.connect(_on_resume_pressed)
 	_pause_menu_button.pressed.connect(_on_main_menu_pressed)
+	_pause_sens_slider.value_changed.connect(_on_pause_sens_changed)
+	_pause_sens_slider.drag_ended.connect(_on_pause_slider_drag_ended)
+	_pause_vol_slider.value_changed.connect(_on_pause_vol_changed)
+	_pause_vol_slider.drag_ended.connect(_on_pause_slider_drag_ended)
 	_play_again_button.pressed.connect(_on_play_again_pressed)
 	_summary_menu_button.pressed.connect(_on_main_menu_pressed)
 	_initials_edit.text_changed.connect(_on_initials_changed)
@@ -110,6 +121,8 @@ func _ready() -> void:
 	GameManager.time_changed.connect(_on_time)
 	GameManager.target_cleared.connect(_on_target_cleared)
 	GameManager.round_restarted.connect(_on_round_restarted)
+	GameManager.settings_changed.connect(_on_settings_changed)
+	_sync_pause_settings()
 
 	_refresh_stage_heading()
 	_on_score(GameManager.stage_score)
@@ -371,6 +384,7 @@ func _on_resume_pressed() -> void:
 
 
 func _on_main_menu_pressed() -> void:
+	GameManager.save_settings()
 	GameManager.return_to_main_menu()
 
 
@@ -500,10 +514,50 @@ func _stop_ammo_flash() -> void:
 
 func _on_pause(is_paused: bool) -> void:
 	_pause_overlay.visible = is_paused
-	if is_paused and _resume_button:
-		_resume_button.grab_focus()
-	elif _resume_button:
-		_resume_button.release_focus()
+	if is_paused:
+		_sync_pause_settings()
+		if _resume_button:
+			_resume_button.grab_focus()
+	else:
+		GameManager.save_settings()
+		if _resume_button:
+			_resume_button.release_focus()
+
+
+func _sync_pause_settings() -> void:
+	_syncing_settings = true
+	if _pause_sens_slider:
+		_pause_sens_slider.value = GameManager.mouse_sensitivity_scale
+	if _pause_vol_slider:
+		_pause_vol_slider.value = GameManager.master_volume
+	if _pause_sens_value:
+		_pause_sens_value.text = "%.2fx" % GameManager.mouse_sensitivity_scale
+	if _pause_vol_value:
+		_pause_vol_value.text = "%d%%" % roundi(GameManager.master_volume * 100.0)
+	_syncing_settings = false
+
+
+func _on_settings_changed(_sens: float, _vol: float) -> void:
+	if not _syncing_settings:
+		_sync_pause_settings()
+
+
+func _on_pause_sens_changed(new_value: float) -> void:
+	if _syncing_settings:
+		return
+	GameManager.set_mouse_sensitivity_scale(new_value, false)
+	_pause_sens_value.text = "%.2fx" % GameManager.mouse_sensitivity_scale
+
+
+func _on_pause_vol_changed(new_value: float) -> void:
+	if _syncing_settings:
+		return
+	GameManager.set_master_volume(new_value, false)
+	_pause_vol_value.text = "%d%%" % roundi(GameManager.master_volume * 100.0)
+
+
+func _on_pause_slider_drag_ended(_changed: bool) -> void:
+	GameManager.save_settings()
 
 
 func _refresh_ammo() -> void:
@@ -540,8 +594,37 @@ func _style_pause_menu() -> void:
 	pause_style.content_margin_top = 24
 	pause_style.content_margin_bottom = 24
 	_pause_card.add_theme_stylebox_override("panel", pause_style)
+	_style(_pause_sens_label, 17, Color(0.90, 0.94, 0.98), 4)
+	_style(_pause_sens_value, 17, Color(1.0, 0.86, 0.38), 4)
+	_style(_pause_vol_label, 17, Color(0.90, 0.94, 0.98), 4)
+	_style(_pause_vol_value, 17, Color(1.0, 0.86, 0.38), 4)
+	_style_slider(_pause_sens_slider)
+	_style_slider(_pause_vol_slider)
 	_style_button(_resume_button, true)
 	_style_button(_pause_menu_button, false)
+
+
+func _style_slider(slider: HSlider) -> void:
+	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slider.focus_mode = Control.FOCUS_ALL
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.03, 0.05, 0.09, 0.95)
+	track.border_color = Color(0.96, 0.72, 0.24, 0.40)
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(5)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.96, 0.74, 0.24, 0.95)
+	fill.set_corner_radius_all(5)
+
+	var fill_hi := fill.duplicate() as StyleBoxFlat
+	fill_hi.bg_color = Color(1.0, 0.86, 0.42, 1.0)
+
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill_hi)
 
 
 func _style_summary() -> void:
