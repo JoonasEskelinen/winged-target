@@ -44,7 +44,7 @@ const _SKY_FLOAT_UNIFORMS: PackedStringArray = [
 const STAGES: Array[Dictionary] = [
 	{
 		"title": "CRISP MORNING",
-		"target_score": 1500,
+		"target_score": 2000,
 		"speed": 0.75,
 		"drone_chance": 0.20,
 		"dive_chance": 0.15,
@@ -82,7 +82,7 @@ const STAGES: Array[Dictionary] = [
 	},
 	{
 		"title": "HIGH NOON",
-		"target_score": 2200,
+		"target_score": 2800,
 		"speed": 1.18,
 		"drone_chance": 0.30,
 		"dive_chance": 0.25,
@@ -120,7 +120,7 @@ const STAGES: Array[Dictionary] = [
 	},
 	{
 		"title": "GOLDEN AFTERNOON",
-		"target_score": 3000,
+		"target_score": 3800,
 		"speed": 1.35,
 		"drone_chance": 0.38,
 		"dive_chance": 0.35,
@@ -158,7 +158,7 @@ const STAGES: Array[Dictionary] = [
 	},
 	{
 		"title": "SUNSET DUSK",
-		"target_score": 4000,
+		"target_score": 5000,
 		"speed": 1.52,
 		"drone_chance": 0.45,
 		"dive_chance": 0.45,
@@ -196,7 +196,7 @@ const STAGES: Array[Dictionary] = [
 	},
 	{
 		"title": "TWILIGHT FINALE",
-		"target_score": 5000,
+		"target_score": 6500,
 		"speed": 1.70,
 		"drone_chance": 0.50,
 		"dive_chance": 0.55,
@@ -235,7 +235,7 @@ const STAGES: Array[Dictionary] = [
 ]
 
 @export var round_duration: float = 60.0
-@export var target_score: int = 1500
+@export var target_score: int = 2000
 
 var state: RoundState = RoundState.COUNTDOWN
 var time_left: float = 60.0

@@ -25,8 +25,6 @@ const _FOREST_Z := -24.0
 @export_range(0.0, 1.0, 0.01) var swoop_chance: float = 0.3
 ## Dive speed toward the camera, in meters per second.
 @export_range(8.0, 28.0, 0.5) var swoop_speed: float = 16.0
-## Lane points are multiplied by this when the duck is shot during a swoop.
-@export_range(1.0, 5.0, 0.1) var swoop_score_multiplier: float = 2.0
 ## Extra yaw on the child model so its beak matches the flight direction. 0 keeps the scene alignment.
 @export_range(-180.0, 180.0, 1.0) var model_yaw_offset_deg: float = 0.0
 
@@ -146,13 +144,19 @@ func take_hit(from_blast: bool = false, hit_position: Vector3 = Vector3.INF) -> 
 	var cam := get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_to(impact_pos) < 0.8:
 		impact_pos = global_position
-	var points := points_value()
+	var shot_distance: float = distance_to_camera(global_position)
+	var points: int = points_for_distance(shot_distance)
 	var is_dive := _swoop_stage > 0
-	if is_dive:
-		points = int(round(float(points) * swoop_score_multiplier))
-	var bonus := 50 if from_blast else 0
-	var tag := "BOOM!" if from_blast else ("DIVE!" if is_dive else "")
-	var color := Color(1.0, 0.56, 0.22) if from_blast else (Color(1.0, 0.84, 0.30) if is_dive else Color(1.0, 0.96, 0.82))
+	var is_long_shot: bool = not from_blast and shot_distance >= LONG_SHOT_DISTANCE
+	var bonus: int = 50 if from_blast else 0
+	var tag: String = "BOOM!" if from_blast else ("LONG SHOT!" if is_long_shot else "")
+	var color: Color = Color(1.0, 0.96, 0.82)
+	if from_blast:
+		color = Color(1.0, 0.56, 0.22)
+	elif is_long_shot:
+		color = Color(1.0, 0.84, 0.30)
+	elif shot_distance < CLOSE_SHOT_DISTANCE:
+		color = Color(0.84, 0.88, 0.92)
 	GameManager.register_kill(points + bonus, impact_pos, tag, color)
 	_spawn_feathers(impact_pos, from_blast)
 	AudioManager.play_duck_hit(from_blast)
