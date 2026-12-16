@@ -15,7 +15,7 @@
 [sub_resource type="Sky" id="Sky_world"]
 sky_material = ExtResource("11_sky")
 process_mode = 3
-radiance_size = 1
+radiance_size = 3
 
 [sub_resource type="Environment" id="Environment_world"]
 background_mode = 2
@@ -75,14 +75,14 @@ size = Vector3(2.2, 0.06, 1.9)
 
 [sub_resource type="Gradient" id="Gradient_pollen"]
 offsets = PackedFloat32Array(0, 0.22, 0.78, 1)
-colors = PackedColorArray(1, 0.94, 0.75, 0, 1, 0.94, 0.75, 0.45, 1, 0.94, 0.75, 0.42, 1, 0.94, 0.75, 0)
+colors = PackedColorArray(1, 0.94, 0.75, 0, 1, 0.94, 0.75, 0.36, 1, 0.94, 0.75, 0.32, 1, 0.94, 0.75, 0)
 
 [sub_resource type="GradientTexture1D" id="GradientTexture1D_pollen"]
 gradient = SubResource("Gradient_pollen")
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_pollen"]
 emission_shape = 3
-emission_box_extents = Vector3(24, 4.5, 22)
+emission_box_extents = Vector3(22, 4, 15)
 direction = Vector3(1, 0.08, 0.15)
 spread = 35.0
 initial_velocity_min = 0.25
@@ -95,17 +95,33 @@ turbulence_enabled = true
 turbulence_noise_strength = 0.45
 turbulence_noise_scale = 1.6
 
+[sub_resource type="Gradient" id="Gradient_pollen_dot"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.55, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_pollen_dot"]
+gradient = SubResource("Gradient_pollen_dot")
+width = 32
+height = 32
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pollen"]
 transparency = 1
 blend_mode = 1
 shading_mode = 0
 vertex_color_use_as_albedo = true
 albedo_color = Color(1, 0.95, 0.78, 1)
+albedo_texture = SubResource("GradientTexture2D_pollen_dot")
 billboard_mode = 1
+distance_fade_mode = 1
+distance_fade_min_distance = 2.5
+distance_fade_max_distance = 6.5
 
 [sub_resource type="QuadMesh" id="QuadMesh_pollen"]
 material = SubResource("StandardMaterial3D_pollen")
-size = Vector2(0.055, 0.055)
+size = Vector2(0.05, 0.05)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_steel"]
 albedo_color = Color(0.085, 0.09, 0.098, 1)
@@ -240,7 +256,7 @@ cast_shadow = 0
 mesh = SubResource("BoxMesh_blind_floor")
 
 [node name="PollenMotes" type="GPUParticles3D" parent="." unique_id=191122480]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, -11)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, -14)
 cast_shadow = 0
 amount = 90
 lifetime = 7.0
@@ -766,12 +782,12 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="InitialsEdit" type="LineEdit" parent="HUD/Root/SummaryOverlay/Card/VBox/HighScoreBox/RecordRow" unique_id=191122521]
-custom_minimum_size = Vector2(96, 44)
+custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
-text = "AAA"
-placeholder_text = "AAA"
+text = ""
+placeholder_text = "NAME"
 alignment = 1
-max_length = 3
+max_length = 7
 
 [node name="SaveScoreButton" type="Button" parent="HUD/Root/SummaryOverlay/Card/VBox/HighScoreBox/RecordRow" unique_id=191122522]
 custom_minimum_size = Vector2(160, 44)

@@ -16,6 +16,8 @@ const _TITLE_TEXT := "WINGED TARGET"
 @onready var _controls_overlay: ColorRect = $ControlsOverlay
 @onready var _controls_card: PanelContainer = $ControlsOverlay/Card
 @onready var _controls_title: Label = $ControlsOverlay/Card/VBox/TitleLabel
+@onready var _rules_vbox: VBoxContainer = $ControlsOverlay/Card/VBox/RulesVBox
+@onready var _controls_heading: Label = $ControlsOverlay/Card/VBox/ControlsHeading
 @onready var _controls_grid: GridContainer = $ControlsOverlay/Card/VBox/ControlsGrid
 @onready var _controls_back_button: Button = $ControlsOverlay/Card/VBox/ControlsBackButton
 
@@ -25,6 +27,12 @@ const _TITLE_TEXT := "WINGED TARGET"
 @onready var _top5_subtitle: Label = $Top5Overlay/Card/VBox/SubTitleLabel
 @onready var _entries_vbox: VBoxContainer = $Top5Overlay/Card/VBox/EntriesVBox
 @onready var _top5_back_button: Button = $Top5Overlay/Card/VBox/Top5BackButton
+
+@onready var _loading_overlay: ColorRect = $LoadingOverlay
+@onready var _loading_card: PanelContainer = $LoadingOverlay/Card
+@onready var _loading_title: Label = $LoadingOverlay/Card/VBox/TitleLabel
+@onready var _loading_bar: ProgressBar = $LoadingOverlay/Card/VBox/LoadingBar
+@onready var _loading_status: Label = $LoadingOverlay/Card/VBox/StatusLabel
 @onready var _ui_player: AudioStreamPlayer = $UiPlayer
 
 var _hover_stream: AudioStreamWAV
@@ -34,6 +42,10 @@ var _active_menu_button: Button
 var _last_return_button: Button
 var _overlay_tween: Tween
 var _menu_base_texts: Dictionary = {}
+var _loading_game: bool = false
+var _switching_scene: bool = false
+var _loading_dot_timer: float = 0.0
+var _loading_dot_step: int = 3
 
 
 func _ready() -> void:
@@ -49,6 +61,9 @@ func _ready() -> void:
 	_click_stream = _synth_click()
 
 	_build_arched_title()
+	if OS.has_feature("web"):
+		_quit_game_button.visible = false
+		_quit_game_button.focus_mode = Control.FOCUS_NONE
 	_apply_styles()
 	_connect_signals()
 	_refresh_top5_entries()
@@ -58,7 +73,30 @@ func _ready() -> void:
 	_ui_ready = true
 
 
+func _process(delta: float) -> void:
+	if not _loading_game:
+		return
+	_loading_dot_timer += delta
+	if _loading_dot_timer >= 0.26:
+		_loading_dot_timer = 0.0
+		_loading_dot_step = (_loading_dot_step % 3) + 1
+		_loading_title.text = "LOADING" + ".".repeat(_loading_dot_step)
+	var progress: Array = []
+	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(GameManager.GAME_SCENE_PATH, progress)
+	var pct: float = float(progress[0]) * 100.0 if not progress.is_empty() else _loading_bar.value
+	_loading_bar.value = move_toward(_loading_bar.value, clampf(maxf(pct, _loading_bar.value), 8.0, 96.0), delta * 180.0)
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		_loading_game = false
+		var packed: PackedScene = ResourceLoader.load_threaded_get(GameManager.GAME_SCENE_PATH) as PackedScene
+		_finish_scene_switch(packed)
+	elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		_loading_game = false
+		_finish_scene_switch(null)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _loading_game or _switching_scene:
+		return
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	if _controls_overlay.visible:
@@ -143,6 +181,8 @@ func _connect_signals() -> void:
 		_quit_game_button,
 	]
 	for btn in main_items:
+		if not btn.visible:
+			continue
 		btn.mouse_entered.connect(func() -> void:
 			if btn.has_focus():
 				_set_menu_item_active(btn, true, true)
@@ -213,8 +253,54 @@ func _on_overlay_button_hovered(btn: Button, active: bool) -> void:
 
 
 func _on_new_game_pressed() -> void:
+	if _loading_game or _switching_scene:
+		return
 	_play_click()
-	GameManager.start_new_game()
+	var main_items: Array[Button] = [
+		_new_game_button,
+		_keyboards_button,
+		_top5_button,
+		_quit_game_button,
+	]
+	for btn in main_items:
+		btn.disabled = true
+	_controls_overlay.visible = false
+	_top5_overlay.visible = false
+	_loading_bar.value = 8.0
+	_loading_title.text = "LOADING..."
+	_loading_status.text = "Preparing valley & shaders..."
+	_loading_dot_timer = 0.0
+	_loading_dot_step = 3
+	if _overlay_tween != null and _overlay_tween.is_valid():
+		_overlay_tween.kill()
+	_loading_overlay.visible = true
+	_loading_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var card_size := _loading_card.size if _loading_card.size.x > 0.0 else Vector2(440.0, 180.0)
+	_loading_card.pivot_offset = card_size * 0.5
+	_loading_card.scale = Vector2(0.92, 0.92)
+	_overlay_tween = create_tween().set_parallel(true)
+	_overlay_tween.tween_property(_loading_overlay, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_overlay_tween.tween_property(_loading_card, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	var err: Error = ResourceLoader.load_threaded_request(GameManager.GAME_SCENE_PATH, "PackedScene")
+	if err == OK:
+		_loading_game = true
+	else:
+		_finish_scene_switch(null)
+
+
+func _finish_scene_switch(packed: PackedScene) -> void:
+	if _switching_scene:
+		return
+	_switching_scene = true
+	_loading_bar.value = 100.0
+	_loading_title.text = "LOADING..."
+	_loading_status.text = "Entering valley..."
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	GameManager.start_new_game(packed)
 
 
 func _on_keyboards_pressed() -> void:
@@ -277,7 +363,7 @@ func _refresh_top5_entries() -> void:
 		var score_text := "0"
 		if i < entries.size():
 			var item: Dictionary = entries[i]
-			initials = str(item.get("initials", "AAA"))
+			initials = str(item.get("initials", "PLAYER"))
 			var sc: int = int(item.get("score", 0))
 			score_text = HighScoreManager.format_score(sc)
 
@@ -342,19 +428,28 @@ func _apply_styles() -> void:
 		_menu_base_texts[btn] = btn.text
 		_style_frameless_menu_item(btn, menu_font)
 
-	_style_card(_controls_card)
+	_style_card(_controls_card, 30, 20)
 	_style_card(_top5_card)
-	_style_label(_controls_title, 34, Color(1.0, 0.88, 0.38), 7)
+	_style_card(_loading_card, 32, 24)
+	_style_label(_controls_title, 30, Color(1.0, 0.88, 0.38), 7)
+	_style_label(_controls_heading, 20, Color(1.0, 0.84, 0.34), 5)
 	_style_label(_top5_title, 32, Color(1.0, 0.88, 0.38), 7)
 	_style_label(_top5_subtitle, 14, Color(0.76, 0.83, 0.90), 4)
+	_style_label(_loading_title, 30, Color(1.0, 0.88, 0.38), 7)
+	_style_label(_loading_status, 15, Color(0.82, 0.88, 0.94), 4)
+	_style_progress_bar(_loading_bar)
+
+	for child in _rules_vbox.get_children():
+		if child is Label:
+			_style_label(child as Label, 15, Color(0.90, 0.94, 0.98), 4)
 
 	for child in _controls_grid.get_children():
 		if child is Label:
 			var lbl := child as Label
 			if lbl.name.begins_with("Key"):
-				_style_label(lbl, 20, Color(1.0, 0.84, 0.34), 5)
+				_style_label(lbl, 18, Color(1.0, 0.84, 0.34), 5)
 			else:
-				_style_label(lbl, 20, Color(0.94, 0.96, 0.98), 4)
+				_style_label(lbl, 18, Color(0.94, 0.96, 0.98), 4)
 
 	_style_back_button(_controls_back_button)
 	_style_back_button(_top5_back_button)
@@ -382,17 +477,30 @@ func _style_frameless_menu_item(btn: Button, menu_font: Font) -> void:
 	btn.add_theme_stylebox_override("disabled", empty)
 
 
-func _style_card(card: PanelContainer) -> void:
+func _style_card(card: PanelContainer, margin_x: int = 32, margin_y: int = 26) -> void:
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = Color(0.06, 0.09, 0.14, 0.95)
 	card_style.border_color = Color(0.96, 0.72, 0.24, 0.88)
 	card_style.set_border_width_all(2)
 	card_style.set_corner_radius_all(14)
-	card_style.content_margin_left = 32
-	card_style.content_margin_right = 32
-	card_style.content_margin_top = 26
-	card_style.content_margin_bottom = 26
+	card_style.content_margin_left = margin_x
+	card_style.content_margin_right = margin_x
+	card_style.content_margin_top = margin_y
+	card_style.content_margin_bottom = margin_y
 	card.add_theme_stylebox_override("panel", card_style)
+
+
+func _style_progress_bar(bar: ProgressBar) -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.03, 0.05, 0.09, 0.95)
+	bg.border_color = Color(0.96, 0.72, 0.24, 0.45)
+	bg.set_border_width_all(1)
+	bg.set_corner_radius_all(7)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.98, 0.78, 0.28, 1.0)
+	fill.set_corner_radius_all(6)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
 
 
 func _style_label(label: Label, font_size: int, color: Color, outline: int) -> void:

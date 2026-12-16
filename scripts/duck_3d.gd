@@ -7,8 +7,10 @@ extends Target3D
 const FALL_GRAVITY: float = 17.0
 const DESPAWN_Y: float = -10.0
 const _CAMERA_Z := -9.5
+const _HERO_NEAR_Z := -7.4
 const _FAR_Z := -42.0
 const _FOREST_Z := -24.0
+const _PLUMAGE_SHADER: Shader = preload("res://shaders/duck_plumage.gdshader")
 
 @export_group("Flight")
 ## Primary climb and dive distance, in meters.
@@ -19,6 +21,8 @@ const _FOREST_Z := -24.0
 @export_range(0.0, 8.0, 0.05) var depth_weave_amplitude: float = 2.75
 ## Speed of the depth weave.
 @export_range(0.05, 3.0, 0.05) var depth_weave_speed: float = 0.42
+## Chance that a front/mid-lane duck sweeps low across the foreground pond in a 3/4 view.
+@export_range(0.0, 1.0, 0.05) var hero_arc_chance: float = 0.42
 
 @export_group("Swoop")
 ## Chance that a spawned duck peels off its lane and dives at the camera.
@@ -42,8 +46,7 @@ static var _feather_process_mat: ParticleProcessMaterial
 static var _glint_star_mesh: ArrayMesh
 static var _glint_star_mat: StandardMaterial3D
 static var _streak_mat: StandardMaterial3D
-static var _body_mat: StandardMaterial3D
-static var _dead_body_mat: StandardMaterial3D
+static var _body_mat: ShaderMaterial
 static var _shared_frame_mat: StandardMaterial3D
 static var _idle_lens_mat: StandardMaterial3D
 static var _dive_lens_mat: StandardMaterial3D
@@ -57,7 +60,6 @@ static var _shared_shine_mesh: ArrayMesh
 var _speed: float = 8.0
 var _base_y: float = 2.0
 var _time: float = 0.0
-var _facing_yaw: float = 0.0
 var _wave_phase: float = 0.0
 var _weave_phase: float = 0.0
 var _alt_current: float = 0.0
@@ -66,6 +68,22 @@ var _alt_timer: float = 0.6
 var _intro: float = 0.0
 var _velocity: Vector3 = Vector3.ZERO
 var _spin: Vector3 = Vector3.ZERO
+var _body_meshes: Array[MeshInstance3D] = []
+var _flap_phase: float = 0.0
+var _flap_amp_cur: float = 1.0
+var _wing_tuck_cur: float = 0.0
+var _dead_shader_amt: float = 0.0
+var _glide_timer: float = 1.5
+var _gliding: bool = false
+var _hero_arc: bool = false
+var _hero_arc_z: float = -8.8
+var _hero_arc_y: float = 3.2
+var _hero_arc_center_x: float = 0.0
+var _hero_arc_half_span: float = 12.0
+var _flight_vel: Vector3 = Vector3.ZERO
+var _prev_flight_vel: Vector3 = Vector3.ZERO
+var _smoothed_bank: float = 0.0
+var _dive_flare_scale: Vector3 = Vector3.ONE
 var _swoop_armed: bool = false
 var _swoop_stage: int = 0
 var _stage_time: float = 0.0
@@ -129,10 +147,31 @@ func setup(start: Vector3, travel_direction: float, lane: float) -> void:
 	_alt_goal = randf_range(-1.0, 1.0)
 	_alt_timer = randf_range(1.4, 2.6)
 	_speed = crossing_speed(randf_range(0.82, 1.05))
-	_facing_yaw = PI if travel_direction < 0.0 else 0.0
-	_visual.rotation = Vector3(0.0, _facing_yaw, 0.0)
-	_visual.scale = Vector3.ONE
+	var spawn_yaw := PI if travel_direction < 0.0 else 0.0
+	_visual.rotation = Vector3(0.0, spawn_yaw, 0.0)
+	_visual.position = Vector3.ZERO
+	_flap_phase = randf() * TAU
+	_flap_amp_cur = 1.0
+	_wing_tuck_cur = 0.0
+	_dead_shader_amt = 0.0
+	_gliding = false
+	_glide_timer = randf_range(1.6, 3.0)
+	_dive_flare_scale = Vector3.ONE
+	_smoothed_bank = 0.0
+	_flight_vel = Vector3(travel_direction * _speed, 0.0, 0.0)
+	_prev_flight_vel = _flight_vel
+	var tint := Vector4(
+		randf_range(0.94, 1.06),
+		randf_range(0.95, 1.05),
+		randf_range(0.94, 1.06),
+		randf_range(0.92, 1.12)
+	)
+	for mi in _body_meshes:
+		mi.set_instance_shader_parameter(&"tint_state", tint)
 	_arm_swoop(start)
+	_arm_hero_arc(start)
+	_visual.scale = Vector3.ONE * _distance_visual_scale()
+	_push_wing_shader_state()
 
 
 func take_hit(from_blast: bool = false, hit_position: Vector3 = Vector3.INF) -> bool:
@@ -181,6 +220,8 @@ func _physics_process(delta: float) -> void:
 		_fly(delta)
 		if _swoop_armed and _in_swoop_window():
 			_begin_telegraph()
+	_update_visual_scale(delta)
+	_update_wing_animation(delta)
 	_update_lens_highlight(delta)
 	_update_glint(delta)
 	_update_wing_streaks()
@@ -201,18 +242,53 @@ func _fly(delta: float) -> void:
 	var weave := sin(_time * depth_weave_speed + _weave_phase) * 0.72
 	weave += sin(_time * depth_weave_speed * 0.43 + _weave_phase * 1.8) * 0.28
 	var desired_z := lerpf(lane_z, lane_z + weave * depth_weave_amplitude, _intro)
+	if _hero_arc:
+		var arc_u: float = clampf((global_position.x - _hero_arc_center_x) / maxf(_hero_arc_half_span, 1.0), -1.0, 1.0)
+		var arc_w: float = pow(0.5 + 0.5 * cos(arc_u * PI), 1.35) * _intro
+		desired_z = lerpf(desired_z, _hero_arc_z, arc_w)
+		desired_y = lerpf(desired_y, _hero_arc_y + wave * 0.65, arc_w * 0.85)
 	var prev_y := global_position.y
 	var prev_z := global_position.z
 	var z := _clamp_z(desired_z)
 	var y := _clamp_flight_y(desired_y, z)
-	global_position.x += direction * _speed * delta
+	var vx := direction * _speed
+	global_position.x += vx * delta
 	global_position.y = y
 	global_position.z = z
 	var vy := (y - prev_y) / maxf(delta, 0.0001)
 	var vz := (z - prev_z) / maxf(delta, 0.0001)
-	_aim_flight(delta, vy, vz)
-	if past_exit(direction * _speed):
+	_flight_vel = Vector3(vx, vy, vz)
+	var horiz_dir := Vector3(vx, 0.0, vz)
+	if horiz_dir.length_squared() > 0.01:
+		var fwd_h := horiz_dir.normalized()
+		var right_h := fwd_h.cross(Vector3.UP)
+		var accel_h := (_flight_vel - _prev_flight_vel) / maxf(delta, 0.0001)
+		accel_h.y = 0.0
+		var lateral_g: float = clampf(accel_h.dot(right_h), -14.0, 14.0)
+		var target_bank: float = clampf(lateral_g * 0.048, deg_to_rad(-32.0), deg_to_rad(32.0))
+		_smoothed_bank = lerpf(_smoothed_bank, target_bank, 1.0 - exp(-6.5 * delta))
+	_prev_flight_vel = _flight_vel
+	_orient_along(delta, _flight_vel, 7.2, _smoothed_bank)
+	if past_exit(vx):
 		queue_free()
+
+
+func _arm_hero_arc(start: Vector3) -> void:
+	_hero_arc = false
+	if _swoop_armed or lane_z < -20.5 or randf() >= hero_arc_chance:
+		return
+	var hero_count: int = 0
+	for node in get_tree().get_nodes_in_group("ducks"):
+		var other := node as Duck3D
+		if other != null and other != self and not other.dead and other._hero_arc:
+			hero_count += 1
+			if hero_count >= 2:
+				return
+	_hero_arc = true
+	_hero_arc_z = randf_range(-10.0, -7.6)
+	_hero_arc_y = randf_range(2.35, 4.35)
+	_hero_arc_center_x = randf_range(-4.5, 4.5)
+	_hero_arc_half_span = maxf(absf(start.x) * 0.72, 10.5)
 
 
 func _arm_swoop(start: Vector3) -> void:
@@ -352,7 +428,7 @@ func _swoop_dive(delta: float) -> void:
 	_orient_along(delta, face_dir, 14.0, roll_rad)
 
 	var flare_t := smoothstep(0.45, 0.95, _dive_t)
-	_visual.scale = Vector3.ONE.lerp(Vector3(0.98, 1.03, 1.05), flare_t)
+	_dive_flare_scale = Vector3.ONE.lerp(Vector3(0.98, 1.03, 1.05), flare_t)
 
 	if _dive_t >= 1.0:
 		var exit_tangent := _pass_world - _eval_dive_curve(0.98)
@@ -382,7 +458,7 @@ func _eval_dive_curve(t: float) -> Vector3:
 
 func _swoop_flyby(delta: float) -> void:
 	_stage_time += delta
-	_visual.scale = _visual.scale.lerp(Vector3.ONE, 1.0 - exp(-12.0 * delta))
+	_dive_flare_scale = _dive_flare_scale.lerp(Vector3.ONE, 1.0 - exp(-12.0 * delta))
 	var target_vel := _flyby_exit_dir * (swoop_speed * 1.42)
 	_swoop_vel = _swoop_vel.move_toward(target_vel, 36.0 * delta)
 	global_position += _swoop_vel * delta
@@ -429,10 +505,11 @@ func _orient_along(delta: float, forward: Vector3, sharpness: float, extra_bank:
 	var target_basis := look_basis * Basis.from_euler(Vector3(0.0, _BEAK_TO_LOOK_YAW, 0.0))
 	if absf(extra_bank) > 0.0001:
 		target_basis = target_basis.rotated(dir, extra_bank)
-	var current_q := _visual.basis.get_rotation_quaternion()
+	var saved_scale: Vector3 = _visual.scale
+	var current_q := _visual.basis.orthonormalized().get_rotation_quaternion()
 	var target_q := target_basis.get_rotation_quaternion()
 	var weight := 1.0 - exp(-sharpness * delta)
-	_visual.basis = Basis(current_q.slerp(target_q, weight)).orthonormalized()
+	_visual.basis = Basis(current_q.slerp(target_q, weight)).scaled_local(saved_scale)
 
 
 func _cleared_camera() -> bool:
@@ -444,26 +521,107 @@ func _cleared_camera() -> bool:
 	return to_duck.dot(cam_fwd) < -2.2 or global_position.y > cam.global_position.y + 8.0
 
 
-func _aim_flight(delta: float, velocity_y: float, velocity_z: float) -> void:
-	# Pitch and bank live on Visual. The glb keeps its own yaw on the child Model node.
-	var pitch := clampf(velocity_y * 0.11, deg_to_rad(-26.0), deg_to_rad(24.0))
-	var bank := clampf(velocity_z * 0.14, deg_to_rad(-18.0), deg_to_rad(18.0))
-	var target := Basis.from_euler(Vector3(0.0, _facing_yaw, 0.0))
-	target = target.rotated(target.z, pitch)
-	target = target.rotated(Vector3.RIGHT, bank)
-	var blend := 1.0 - exp(-6.5 * delta)
-	_visual.basis = _visual.basis.slerp(target, blend).orthonormalized()
-
-
 func _clamp_z(z: float) -> float:
-	return clampf(z, _FAR_Z, _CAMERA_Z)
+	return clampf(z, _FAR_Z, _HERO_NEAR_Z if _hero_arc else _CAMERA_Z)
 
 
 func _clamp_flight_y(y: float, z: float) -> float:
-	var deep := clampf(inverse_lerp(-18.0, _FOREST_Z, z), 0.0, 1.0)
-	var floor_y := lerpf(2.5, 5.6, deep)
+	var deep := clampf(inverse_lerp(-15.0, _FOREST_Z, z), 0.0, 1.0)
+	var floor_y := lerpf(2.15, 5.6, deep)
 	var ceil_y := lerpf(11.0, 12.5, deep)
 	return clampf(y, floor_y, ceil_y)
+
+
+func _distance_visual_scale() -> float:
+	var dist: float = distance_to_camera(global_position)
+	var t: float = clampf((dist - 7.0) / 31.0, 0.0, 1.0)
+	return lerpf(1.12, 1.65, t)
+
+
+func _update_visual_scale(delta: float) -> void:
+	if dead or _visual == null:
+		return
+	var target_scale: Vector3 = _dive_flare_scale * _distance_visual_scale()
+	_visual.scale = _visual.scale.lerp(target_scale, 1.0 - exp(-10.0 * delta))
+
+
+func _update_wing_animation(delta: float) -> void:
+	if _visual == null:
+		return
+	if dead:
+		_flap_amp_cur = move_toward(_flap_amp_cur, 0.0, delta * 8.0)
+		_wing_tuck_cur = move_toward(_wing_tuck_cur, 0.0, delta * 6.0)
+		_visual.position.y = lerpf(_visual.position.y, 0.0, 1.0 - exp(-10.0 * delta))
+		_push_wing_shader_state()
+		return
+	var target_amp := 1.0
+	var target_tuck := 0.0
+	var flap_freq := 9.8
+	if _swoop_stage == 1:
+		flap_freq = 12.0
+		target_amp = 0.72
+		target_tuck = 0.25
+	elif _swoop_stage == 2:
+		flap_freq = 15.0
+		target_amp = 0.20
+		target_tuck = 0.88
+	elif _swoop_stage == 3:
+		flap_freq = 12.5
+		target_amp = 0.85
+		target_tuck = 0.15
+	else:
+		_glide_timer -= delta
+		if _flight_vel.y > 0.55:
+			if _gliding:
+				_gliding = false
+				_glide_timer = randf_range(1.6, 2.8)
+		elif _glide_timer <= 0.0:
+			_gliding = not _gliding
+			_glide_timer = randf_range(0.65, 1.15) if _gliding else randf_range(1.6, 3.0)
+		if _gliding:
+			flap_freq = 5.5
+			target_amp = 0.10
+			target_tuck = 0.12
+		else:
+			flap_freq = clampf(9.2 + _flight_vel.y * 0.9, 8.2, 12.2)
+			target_amp = 1.0
+			target_tuck = 0.0
+	var blend := 1.0 - exp(-9.0 * delta)
+	_flap_amp_cur = lerpf(_flap_amp_cur, target_amp, blend)
+	_wing_tuck_cur = lerpf(_wing_tuck_cur, target_tuck, blend)
+	_flap_phase = fmod(_flap_phase + delta * flap_freq, TAU * 4.0)
+	var heave: float = -sin(_flap_phase) * 0.052 * _flap_amp_cur
+	_visual.position.y = lerpf(_visual.position.y, heave, 1.0 - exp(-14.0 * delta))
+	_push_wing_shader_state()
+
+
+func _push_wing_shader_state() -> void:
+	var state_vec := Vector4(_flap_phase, _flap_amp_cur, _wing_tuck_cur, _dead_shader_amt)
+	for mi in _body_meshes:
+		mi.set_instance_shader_parameter(&"anim_state", state_vec)
+
+
+func _animated_wingtip_local(side: float) -> Vector3:
+	# Mirrors the vertex shader wing rotation around shoulder hinge (0.26, -0.02) in Model space,
+	# then maps back through Model's (-0.64, +0.64, -0.64) transform into Visual space.
+	const MX := -0.1875
+	const MY := 0.53125
+	const ABS_Z := 0.984375
+	var u: float = clampf((ABS_Z - 0.27) / 0.73, 0.0, 1.0)
+	var beat: float = (sin(_flap_phase) + sin(_flap_phase * 2.0 - 0.4) * 0.14) * 0.62 * _flap_amp_cur
+	var tip_lag: float = sin(_flap_phase - 0.95) * 0.30 * _flap_amp_cur * (u * u)
+	var total_angle: float = -0.52 + beat + tip_lag - 0.18 * _wing_tuck_cur
+	var rel_z: float = ABS_Z - 0.26
+	var rel_y: float = MY + 0.02
+	var ca: float = cos(total_angle)
+	var sa: float = sin(total_angle)
+	var rot_z: float = rel_z * ca - rel_y * sa
+	var rot_y: float = rel_z * sa + rel_y * ca
+	var chord: float = clampf((MX + 0.10) * 2.5, -0.5, 1.0)
+	var anim_y: float = -0.02 + rot_y + cos(_flap_phase) * 0.055 * _flap_amp_cur * chord * u
+	var anim_x: float = MX + _wing_tuck_cur * 0.28 * u
+	var anim_abs_z: float = 0.26 + rot_z
+	return Vector3(-0.64 * anim_x, 0.64 * anim_y, side * 0.64 * anim_abs_z)
 
 
 func _fall(delta: float) -> void:
@@ -478,6 +636,7 @@ func _fall(delta: float) -> void:
 
 func _enable_vertex_colors() -> void:
 	ensure_shared_resources()
+	_body_meshes.clear()
 	var model := _visual.get_node_or_null("Model")
 	if model:
 		_set_model_material(model, _body_mat)
@@ -485,15 +644,16 @@ func _enable_vertex_colors() -> void:
 
 func _set_model_material(node: Node, mat: Material) -> void:
 	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = mat
+		var mi := node as MeshInstance3D
+		mi.material_override = mat
+		_body_meshes.append(mi)
 	for child in node.get_children():
 		_set_model_material(child, mat)
 
 
 func _darken() -> void:
-	var model := _visual.get_node_or_null("Model")
-	if model and _dead_body_mat:
-		_set_model_material(model, _dead_body_mat)
+	_dead_shader_amt = 1.0
+	_push_wing_shader_state()
 
 
 func _set_dive_materials(active: bool) -> void:
@@ -764,13 +924,15 @@ func _update_wing_streaks() -> void:
 	if _streak_mesh == null or _visual == null:
 		return
 	_streak_mesh.clear_surfaces()
-	if dead or not _streaks_active or _swoop_stage == 0:
+	var show_dive: bool = _streaks_active and _swoop_stage > 0
+	var show_hero: bool = _hero_arc and _swoop_stage == 0 and absf(global_position.x - _hero_arc_center_x) < _hero_arc_half_span * 0.85
+	if dead or (not show_dive and not show_hero):
 		_streak_l.clear()
 		_streak_r.clear()
 		return
 
-	var wl := _visual.to_global(Vector3(0.12, 0.34, -0.63))
-	var wr := _visual.to_global(Vector3(0.12, 0.34, 0.63))
+	var wl := _visual.to_global(_animated_wingtip_local(-1.0))
+	var wr := _visual.to_global(_animated_wingtip_local(1.0))
 	_streak_l.append(wl)
 	_streak_r.append(wr)
 	if _streak_l.size() > _STREAK_MAX_POINTS:
@@ -779,15 +941,17 @@ func _update_wing_streaks() -> void:
 
 	var cam := get_viewport().get_camera_3d()
 	var cam_pos := cam.global_position if cam else Vector3(0.0, 1.75, 6.0)
-	var speed_alpha := clampf(_swoop_vel.length() / maxf(swoop_speed, 1.0), 0.35, 1.1)
-	if _swoop_stage == 1:
-		speed_alpha = 0.42
+	var speed_alpha := 0.34
+	var width_scale := 0.65
+	if show_dive:
+		width_scale = 1.0
+		speed_alpha = 0.42 if _swoop_stage == 1 else clampf(_swoop_vel.length() / maxf(swoop_speed, 1.0), 0.35, 1.1)
 
-	_emit_streak_ribbon(_streak_l, cam_pos, speed_alpha)
-	_emit_streak_ribbon(_streak_r, cam_pos, speed_alpha)
+	_emit_streak_ribbon(_streak_l, cam_pos, speed_alpha, width_scale)
+	_emit_streak_ribbon(_streak_r, cam_pos, speed_alpha, width_scale)
 
 
-func _emit_streak_ribbon(points: Array[Vector3], cam_pos: Vector3, alpha_scale: float) -> void:
+func _emit_streak_ribbon(points: Array[Vector3], cam_pos: Vector3, alpha_scale: float, width_scale: float = 1.0) -> void:
 	if points.size() < 2:
 		return
 	_streak_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -809,7 +973,7 @@ func _emit_streak_ribbon(points: Array[Vector3], cam_pos: Vector3, alpha_scale: 
 			side = Vector3.RIGHT
 		side = side.normalized()
 		var t := float(i) / float(count - 1)
-		var half_w := lerpf(0.002, 0.044, t)
+		var half_w := lerpf(0.002, 0.044, t) * width_scale
 		var alpha := pow(t, 1.35) * 0.45 * alpha_scale
 		var col := Color(0.95, 0.985, 1.0, alpha)
 		_streak_mesh.surface_set_color(col)
@@ -823,6 +987,7 @@ func _stop_dive_vfx() -> void:
 	_streaks_active = false
 	_glint_timer = 0.0
 	_dive_glow = 0.0
+	_dive_flare_scale = Vector3.ONE
 	_set_dive_materials(false)
 	if _lens_glint:
 		_lens_glint.visible = false
@@ -830,23 +995,14 @@ func _stop_dive_vfx() -> void:
 		_streak_mesh.clear_surfaces()
 	_streak_l.clear()
 	_streak_r.clear()
-	if _visual:
-		_visual.scale = Vector3.ONE
 
 
 static func ensure_shared_resources() -> void:
 	if _body_mat != null:
 		return
-	var bmat := StandardMaterial3D.new()
-	bmat.vertex_color_use_as_albedo = true
-	bmat.roughness = 0.75
+	var bmat := ShaderMaterial.new()
+	bmat.shader = _PLUMAGE_SHADER
 	_body_mat = bmat
-
-	var dmat := StandardMaterial3D.new()
-	dmat.vertex_color_use_as_albedo = true
-	dmat.roughness = 0.75
-	dmat.albedo_color = Color(0.55, 0.55, 0.55)
-	_dead_body_mat = dmat
 
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = Color.html("#151922")
@@ -910,7 +1066,6 @@ static func add_prewarm_nodes(parent: Node3D) -> void:
 
 	var mats: Array[Material] = [
 		_body_mat,
-		_dead_body_mat,
 		_shared_frame_mat,
 		_idle_lens_mat,
 		_dive_lens_mat,
@@ -925,7 +1080,7 @@ static func add_prewarm_nodes(parent: Node3D) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = quad
 		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mat == _body_mat else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
 	var feathers := GPUParticles3D.new()

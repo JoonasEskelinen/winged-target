@@ -6,8 +6,8 @@ extends Node3D
 @export var yaw_limit_degrees: float = 55.0
 @export var pitch_min_degrees: float = -15.0
 @export var pitch_max_degrees: float = 60.0
-@export var hip_fov: float = 75.0
-@export var ads_fov: float = 58.0
+@export var hip_fov: float = 68.0
+@export var ads_fov: float = 48.0
 @export var ads_speed: float = 14.0
 @export_range(0.3, 1.0, 0.05) var ads_sensitivity_scale: float = 0.68
 @export var trauma_decay: float = 2.6

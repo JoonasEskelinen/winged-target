@@ -258,6 +258,8 @@ var _target_cleared: bool = false
 var _vfx_prewarmed: bool = false
 var _present_token: int = 0
 var _sky_present_pending: bool = false
+var _had_pointer_lock: bool = false
+var _web_paused_at_msec: int = 0
 var _sky_blend_t: float = 1.0
 var _sky_blend_duration: float = 0.0
 var _sky_write_accum: float = 0.0
@@ -286,11 +288,31 @@ func _ready() -> void:
 	_schedule_vfx_prewarm()
 
 
+func _input(event: InputEvent) -> void:
+	if not OS.has_feature("web") or in_menu or paused:
+		return
+	if state != RoundState.PLAYING and state != RoundState.COUNTDOWN:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and event is InputEventMouseButton:
+		var mouse_event := event as InputEventMouseButton
+		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	_advance_sky_blend(delta)
 	_ensure_stage_sky()
 	if in_menu or paused:
 		return
+	if OS.has_feature("web") and (state == RoundState.PLAYING or state == RoundState.COUNTDOWN):
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_had_pointer_lock = true
+		elif _had_pointer_lock and state == RoundState.PLAYING:
+			_had_pointer_lock = false
+			_web_paused_at_msec = Time.get_ticks_msec()
+			set_paused(true)
+			return
 	if state == RoundState.COUNTDOWN:
 		countdown_left = maxf(countdown_left - delta, 0.0)
 		var beat := ceili(countdown_left)
@@ -314,6 +336,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if state != RoundState.PLAYING:
 		return
+	if OS.has_feature("web") and paused and (Time.get_ticks_msec() - _web_paused_at_msec) < 250:
+		get_viewport().set_input_as_handled()
+		return
 	set_paused(not paused)
 	get_viewport().set_input_as_handled()
 
@@ -322,6 +347,7 @@ func set_paused(value: bool) -> void:
 	if in_menu or state != RoundState.PLAYING or paused == value:
 		return
 	paused = value
+	_had_pointer_lock = false
 	get_tree().paused = paused
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 	pause_changed.emit(paused)
@@ -330,6 +356,7 @@ func set_paused(value: bool) -> void:
 func enter_main_menu() -> void:
 	in_menu = true
 	paused = false
+	_had_pointer_lock = false
 	get_tree().paused = false
 	reloading = false
 	_present_token += 1
@@ -339,11 +366,14 @@ func enter_main_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func start_new_game() -> void:
+func start_new_game(packed_scene: PackedScene = null) -> void:
 	current_stage = 1
 	_apply_stage_rules()
 	_reset_stage_clock(false)
-	get_tree().change_scene_to_file(GAME_SCENE_PATH)
+	if packed_scene != null:
+		get_tree().change_scene_to_packed(packed_scene)
+	else:
+		get_tree().change_scene_to_file(GAME_SCENE_PATH)
 	_schedule_vfx_prewarm()
 	_queue_stage_presentation(0.0)
 
@@ -464,6 +494,7 @@ func _finish_round() -> void:
 	state = RoundState.ROUND_OVER
 	time_left = 0.0
 	paused = false
+	_had_pointer_lock = false
 	get_tree().paused = false
 	if reloading:
 		reloading = false
@@ -521,6 +552,7 @@ func _reset_stage_clock(keep_run: bool) -> void:
 	countdown_left = COUNTDOWN_DURATION
 	_last_countdown_beat = 3
 	state = RoundState.COUNTDOWN
+	_had_pointer_lock = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -580,7 +612,7 @@ func _bind_sky_nodes(scene: Node) -> void:
 		return
 	_env = world.environment
 	_env.sky.process_mode = Sky.PROCESS_MODE_REALTIME
-	_env.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	_env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	var source := _env.sky.sky_material as ShaderMaterial
 	if source == null:
 		return
@@ -588,6 +620,11 @@ func _bind_sky_nodes(scene: Node) -> void:
 	_sun = scene.get_node_or_null("Sun") as DirectionalLight3D
 	_fill = scene.get_node_or_null("SkyFill") as DirectionalLight3D
 	_cloud_root = scene.get_node_or_null("CloudGenerator")
+	if OS.has_feature("web"):
+		_sky_mat.set_shader_parameter("clouds_samples", 10)
+		_sky_mat.set_shader_parameter("shadow_sample", 1)
+		if _sun != null:
+			_sun.directional_shadow_max_distance = 110.0
 
 
 func _start_sky_blend(duration: float) -> void:

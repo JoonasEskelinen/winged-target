@@ -86,7 +86,7 @@ flat = true
 custom_minimum_size = Vector2(360, 38)
 layout_mode = 2
 size_flags_horizontal = 4
-text = "Keyboards"
+text = "How to Play"
 flat = true
 
 [node name="Top5Button" type="Button" parent="MenuVBox" unique_id=201122014]
@@ -120,23 +120,23 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -260.0
-offset_top = -205.0
-offset_right = 260.0
-offset_bottom = 205.0
+offset_left = -315.0
+offset_top = -285.0
+offset_right = 315.0
+offset_bottom = 285.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBox" type="VBoxContainer" parent="ControlsOverlay/Card" unique_id=201122020]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="TitleLabel" type="Label" parent="ControlsOverlay/Card/VBox" unique_id=201122021]
 layout_mode = 2
 mouse_filter = 2
-text = "CONTROLS"
+text = "HOW TO PLAY"
 horizontal_alignment = 1
 
 [node name="Divider" type="ColorRect" parent="ControlsOverlay/Card/VBox" unique_id=201122022]
@@ -145,15 +145,56 @@ layout_mode = 2
 mouse_filter = 2
 color = Color(0.96, 0.72, 0.24, 0.45)
 
+[node name="RulesVBox" type="VBoxContainer" parent="ControlsOverlay/Card/VBox" unique_id=201122046]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="RuleStages" type="Label" parent="ControlsOverlay/Card/VBox/RulesVBox" unique_id=201122047]
+layout_mode = 2
+mouse_filter = 2
+text = "• Clear all 5 stages by reaching each stage's target score before time runs out."
+autowrap_mode = 3
+
+[node name="RuleDistance" type="Label" parent="ControlsOverlay/Card/VBox/RulesVBox" unique_id=201122048]
+layout_mode = 2
+mouse_filter = 2
+text = "• The farther away you shoot a duck, the more points you earn."
+autowrap_mode = 3
+
+[node name="RuleCombo" type="Label" parent="ControlsOverlay/Card/VBox/RulesVBox" unique_id=201122049]
+layout_mode = 2
+mouse_filter = 2
+text = "• Chain consecutive hits without missing to build combos (up to x5) for higher scores."
+autowrap_mode = 3
+
+[node name="RuleDrones" type="Label" parent="ControlsOverlay/Card/VBox/RulesVBox" unique_id=201122050]
+layout_mode = 2
+mouse_filter = 2
+text = "• Shoot drones to detonate them and blast nearby ducks for bonus points."
+autowrap_mode = 3
+
+[node name="ControlsDivider" type="ColorRect" parent="ControlsOverlay/Card/VBox" unique_id=201122051]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.96, 0.72, 0.24, 0.45)
+
+[node name="ControlsHeading" type="Label" parent="ControlsOverlay/Card/VBox" unique_id=201122052]
+layout_mode = 2
+mouse_filter = 2
+text = "CONTROLS"
+horizontal_alignment = 1
+
 [node name="ControlsGrid" type="GridContainer" parent="ControlsOverlay/Card/VBox" unique_id=201122023]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 12
+theme_override_constants/v_separation = 8
 columns = 2
 
 [node name="KeyMouse" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122024]
-custom_minimum_size = Vector2(146, 0)
+custom_minimum_size = Vector2(215, 0)
 layout_mode = 2
 mouse_filter = 2
 text = "Mouse"
@@ -166,10 +207,10 @@ text = "Look & Aim"
 horizontal_alignment = 2
 
 [node name="KeyLmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122026]
-custom_minimum_size = Vector2(146, 0)
+custom_minimum_size = Vector2(215, 0)
 layout_mode = 2
 mouse_filter = 2
-text = "LMB"
+text = "Mouse left"
 
 [node name="DescLmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122027]
 layout_mode = 2
@@ -179,20 +220,20 @@ text = "Shoot"
 horizontal_alignment = 2
 
 [node name="KeyRmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122028]
-custom_minimum_size = Vector2(146, 0)
+custom_minimum_size = Vector2(215, 0)
 layout_mode = 2
 mouse_filter = 2
-text = "RMB (Hold)"
+text = "Mouse right (Hold)"
 
 [node name="DescRmb" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122029]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-text = "Aim Down Sights"
+text = "Aim"
 horizontal_alignment = 2
 
 [node name="KeyReload" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122030]
-custom_minimum_size = Vector2(146, 0)
+custom_minimum_size = Vector2(215, 0)
 layout_mode = 2
 mouse_filter = 2
 text = "R"
@@ -201,11 +242,11 @@ text = "R"
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-text = "Reload Shotgun"
+text = "Reload"
 horizontal_alignment = 2
 
 [node name="KeyEsc" type="Label" parent="ControlsOverlay/Card/VBox/ControlsGrid" unique_id=201122032]
-custom_minimum_size = Vector2(146, 0)
+custom_minimum_size = Vector2(215, 0)
 layout_mode = 2
 mouse_filter = 2
 text = "Esc"
@@ -218,12 +259,12 @@ text = "Pause"
 horizontal_alignment = 2
 
 [node name="Spacer" type="Control" parent="ControlsOverlay/Card/VBox" unique_id=201122034]
-custom_minimum_size = Vector2(0, 6)
+custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
 mouse_filter = 2
 
 [node name="ControlsBackButton" type="Button" parent="ControlsOverlay/Card/VBox" unique_id=201122035]
-custom_minimum_size = Vector2(190, 48)
+custom_minimum_size = Vector2(190, 44)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "BACK"
@@ -291,5 +332,55 @@ custom_minimum_size = Vector2(190, 48)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "BACK"
+
+[node name="LoadingOverlay" type="ColorRect" parent="." unique_id=201122053]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.07, 0.78)
+
+[node name="Card" type="PanelContainer" parent="LoadingOverlay" unique_id=201122054]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -90.0
+offset_right = 220.0
+offset_bottom = 90.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="LoadingOverlay/Card" unique_id=201122055]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="LoadingOverlay/Card/VBox" unique_id=201122056]
+layout_mode = 2
+mouse_filter = 2
+text = "LOADING..."
+horizontal_alignment = 1
+
+[node name="LoadingBar" type="ProgressBar" parent="LoadingOverlay/Card/VBox" unique_id=201122057]
+custom_minimum_size = Vector2(340, 14)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+value = 5.0
+show_percentage = false
+
+[node name="StatusLabel" type="Label" parent="LoadingOverlay/Card/VBox" unique_id=201122058]
+layout_mode = 2
+mouse_filter = 2
+text = "Preparing valley & shaders..."
+horizontal_alignment = 1
 
 [node name="UiPlayer" type="AudioStreamPlayer" parent="." unique_id=201122045]

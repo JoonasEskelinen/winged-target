@@ -74,7 +74,7 @@ func past_exit(velocity_x: float) -> bool:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return false
-	var limit := half_view_width(cam, global_position.z) + 3.5
+	var limit := half_view_width(cam, global_position.z, 68.0) + 3.5
 	if absf(global_position.x) <= limit:
 		return false
 	if absf(velocity_x) >= 0.2 and signf(global_position.x) != signf(velocity_x):
@@ -82,13 +82,14 @@ func past_exit(velocity_x: float) -> bool:
 	return true
 
 
-static func half_view_width(cam: Camera3D, world_z: float) -> float:
+static func half_view_width(cam: Camera3D, world_z: float, min_fov: float = 0.0) -> float:
 	var distance := maxf(absf(world_z - cam.global_position.z), 0.25)
 	var viewport_size := cam.get_viewport().get_visible_rect().size
 	var aspect := 16.0 / 9.0
 	if viewport_size.y > 0.0:
 		aspect = viewport_size.x / maxf(viewport_size.y, 1.0)
-	var half_angle := tan(deg_to_rad(cam.fov) * 0.5) * distance
+	var effective_fov := maxf(cam.fov, min_fov)
+	var half_angle := tan(deg_to_rad(effective_fov) * 0.5) * distance
 	if cam.keep_aspect == Camera3D.KEEP_WIDTH:
 		return half_angle
 	return half_angle * aspect

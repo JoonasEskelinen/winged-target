@@ -337,7 +337,8 @@ func _show_summary() -> void:
 	if offer_record:
 		_record_row.visible = true
 		_record_saved_label.visible = false
-		_initials_edit.text = "AAA"
+		_initials_edit.max_length = HighScoreManager.MAX_NAME_LENGTH
+		_initials_edit.text = ""
 		_initials_edit.editable = true
 		_save_score_button.disabled = false
 
@@ -378,9 +379,9 @@ func _on_initials_changed(new_text: String) -> void:
 	var upper := new_text.to_upper()
 	for i in upper.length():
 		var code := upper.unicode_at(i)
-		if (code >= 65 and code <= 90) or (code >= 48 and code <= 57):
+		if HighScoreManager.is_allowed_name_char(code):
 			clean += upper.substr(i, 1)
-			if clean.length() >= 3:
+			if clean.length() >= HighScoreManager.MAX_NAME_LENGTH:
 				break
 	if clean != new_text:
 		var caret := _initials_edit.caret_column

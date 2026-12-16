@@ -2,6 +2,11 @@
 extends Node3D
 ## Flat-shaded low-poly clouds high in the sky. Kept few and soft so the stylized sky shader stays the main cloud layer.
 
+@export var enabled: bool = false:
+	set(value):
+		enabled = value
+		_queue_rebuild()
+
 @export_range(2, 16, 1) var cloud_count: int = 6:
 	set(value):
 		cloud_count = clampi(value, 2, 16)
@@ -51,6 +56,14 @@ func _ready() -> void:
 func apply_stage_look(count: int, tint: Color, opacity: float, height: Vector2) -> void:
 	var clamped_count := clampi(count, 2, 16)
 	var clamped_opacity := clampf(opacity, 0.15, 1.0)
+	if not enabled:
+		_suppress_rebuild = true
+		cloud_count = clamped_count
+		cloud_tint = tint
+		cloud_opacity = clamped_opacity
+		height_range = height
+		_suppress_rebuild = false
+		return
 	var can_update_in_place := _cloud_mat != null and _clouds.size() >= clamped_count
 	if can_update_in_place:
 		_suppress_rebuild = true
@@ -110,6 +123,8 @@ func _rebuild() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.free()
+	if not enabled:
+		return
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = cloud_seed
